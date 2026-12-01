@@ -17,7 +17,7 @@ async function upsertDmpRoster(db,memoId,participants){
  SELECT $1::integer,x.id,x.name,x.entry,x.table_no,x.round FROM jsonb_to_recordset($2::jsonb) AS x(id varchar(50),name text,entry text,table_no integer,round integer)
  ON CONFLICT(memo_event_id,dmp_id) DO UPDATE SET handle_name=EXCLUDED.handle_name,entry_no=EXCLUDED.entry_no,table_no=EXCLUDED.table_no,round=EXCLUDED.round`,[memoId,JSON.stringify(people.map(p=>({id:p.dmpId,name:p.name,entry:p.entryNo==null?null:String(p.entryNo),table_no:p.table,round:p.round})))]);
 }
-async function updateExternalMemo(pool,source,body) {
+async function updateExternalMemo(pool,source,body,recordAudit) {
   const {memoEventId,participantKey,deckId}=body;
   if(!validId(memoEventId)||typeof participantKey!=='string'||!participantKey||participantKey.length>200) throw fail('大会・参加者の指定が不正です。');
   if(!(deckId===null||validId(deckId))) throw fail('選択内容が不正です。');
@@ -34,6 +34,7 @@ async function updateExternalMemo(pool,source,body) {
     if(!event.rows.length) throw fail('メモ大会が見つかりません。',404);
     const result=await require('./memo-write').writeExternalMemo(client,memoEventId,participantKey,deckId);
     if(!result.rows.length) throw fail('参加者が見つかりません。再取得してください。',404);
+    await recordAudit?.(client);
     await client.query('COMMIT');active=false;
     return {success:true,deckId:deck?.id??null,deckName:deck?.name??null};
   } catch(err) {

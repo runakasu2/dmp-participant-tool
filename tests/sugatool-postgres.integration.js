@@ -9,7 +9,7 @@ test('Sugatool saves by provider/event UUID/DMP ID, reloads decks and archives a
  vm.runInNewContext(fs.readFileSync('server.js','utf8'),{require(n){if(n==='express')return express;if(n==='pg')return {Pool:function(){return pool;}};return require(n);},__dirname:path.resolve('.'),process:{env:{}},URL,TextDecoder,console:{log(){},error(){}},AbortSignal});
  async function call(method,url,body,params){const res={code:200,set(){},status(n){this.code=n;return this;},json(body){this.body=body;}};await routes.get(method+' '+url)({body,params},res);assert.equal(res.code,200,JSON.stringify(res.body));return res.body;}
  try{
- await call('get','/api/setup-db');await db.exec("INSERT INTO decks(name) VALUES ('代表デッキ')");
+ await require('./helpers/legacy-schema').installLegacySchema(db);await db.exec("INSERT INTO decks(name) VALUES ('代表デッキ')");
  const id='dcb0aac1-ab7f-4261-b997-6614e93cc8d2',entry='48380b24-dc2b-4fee-a063-87acd19bc8b1';
  const entries=[{entryId:entry,playerName:'未登録player',duemaId:7496,isReception:true,dropped:true}];
  const historicalMatches=[];

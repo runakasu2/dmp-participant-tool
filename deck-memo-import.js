@@ -103,9 +103,10 @@ function installImportRoutes(app, pool) {
         await saveDeckHistory(client,{...key,playerId:player.playerId,eventDate:preview.archive.eventDate,deckName:player.memoDeckName});
         changes.push({dmpId:player.dmpId,deckId:player.deckId,deckName:player.memoDeckName,category:player.category});
       }
-      const masters = await getDeckCatalog(client, true);
-      await client.query('COMMIT');
-      res.json({success:true,decks:masters.rows,changes,insertedCount:changes.filter(p=>p.category==='new').length,
+      const masters = await getDeckCatalog(client, req.can?.('usage')!==false);
+      await req.auditMutation?.(client);
+    await client.query('COMMIT');
+      res.json({success:true,decks:req.can?.('usage')===false ? masters.rows.map(({usage_count,...deck})=>deck) : masters.rows,changes,insertedCount:changes.filter(p=>p.category==='new').length,
         updatedCount:changes.filter(p=>p.category==='conflict').length});
     } catch(err) {
       if(client){try{await client.query('ROLLBACK');}catch(rollbackError){releaseError=rollbackError;}}

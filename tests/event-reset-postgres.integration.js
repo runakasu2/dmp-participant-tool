@@ -19,7 +19,7 @@ test('PostgreSQL reset isolates full event keys/providers, keeps masters, and ro
   const tables=['events','event_results','deck_history','event_deck_predictions','deck_memo_events','deck_memos','deck_memo_roster','deck_memo_external_players','deck_memo_dmp_candidates','deck_memo_archives','deck_memo_archive_players','players','decks','deck_aliases'];
   const snapshot=async()=>Object.fromEntries(await Promise.all(tables.map(async t=>[t,(await db.query('SELECT * FROM '+t+' ORDER BY 1,2')).rows])));
   try {
-    assert.equal((await call('get','/api/setup-db')).code,200);
+    await require('./helpers/legacy-schema').installLegacySchema(db);
     await db.exec(`INSERT INTO players(dmp_id,handle_name) VALUES ('056075','共通プレイヤー');
       INSERT INTO decks(name,image_url) VALUES ('共通デッキ','https://example.com/global.png'); INSERT INTO deck_aliases(deck_id,alias) VALUES (1,'別名');
       INSERT INTO events(shop_id,event_id,seq,event_name,event_date) VALUES ('s1','same','1','A','2026-09-29'),('s2','same','1','B','2026-09-29'),('s1','same','2','C','2026-09-29'),('s3','other','1','D','2026-09-29');

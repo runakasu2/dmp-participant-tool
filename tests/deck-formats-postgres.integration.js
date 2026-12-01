@@ -11,13 +11,13 @@ test('deck formats: migration once, filtered catalog, create/edit validation, re
  async function call(method,url,body={},params={},query={},code=200){const res={code:200,status(n){this.code=n;return this;},json(body){this.body=body;}};await routes.get(method+' '+url)({body,params,query},res);assert.equal(res.code,code,JSON.stringify(res.body));return res.body;}
  const formats=async id=>(await db.query('SELECT format FROM deck_formats WHERE deck_id=$1 ORDER BY format',[id])).rows.map(r=>r.format);
  try{
-  await call('get','/api/setup-db');
+  await require('./helpers/legacy-schema').installLegacySchema(db);
   // Simulate pre-migration masters; migration must initialize them exactly once.
   await db.exec("DROP TABLE deck_formats; INSERT INTO decks(name,image_url) VALUES ('A','https://example.com/a.png'),('B',NULL); INSERT INTO deck_aliases(deck_id,alias) VALUES(1,'aliasA'); INSERT INTO players(dmp_id,handle_name) VALUES ('1','P'); INSERT INTO deck_history(player_id,event_id,deck_name) VALUES (1,'e','A'),(1,'e','A'),(1,'e','aliasA'),(1,'e','B')");
   await db.exec(fs.readFileSync('migrations/010_deck_formats.sql','utf8'));
   assert.deepEqual(await formats(1),['original']);assert.deepEqual(await formats(2),['original']);
   await call('put','/api/decks/:id/formats',{formats:['advance','2block','2block']},{id:'1'});
-  await call('get','/api/setup-db');
+  await require('./helpers/legacy-schema').installLegacySchema(db);
   assert.deepEqual(await formats(1),['2block','advance']);
   for(const bad of [[],['bad'],null,'original'])await call('put','/api/decks/:id/formats',{formats:bad},{id:'1'},{},400);
   await call('post','/api/decks',{name:'C',formats:['original','2block']});

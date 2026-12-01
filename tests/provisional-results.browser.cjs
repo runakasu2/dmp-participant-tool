@@ -15,6 +15,7 @@ const output = '/tmp/dmp-provisional-screenshots';
   try {
     const pool = {query:(sql,args)=>args ? db.query(sql,args) : db.exec(sql).then(rows=>rows.at(-1)),connect:async()=>({query:pool.query,release(){}})};
     const app = express();
+    app.use(express.static(root));
     const listen = app.listen.bind(app); app.listen = () => {};
     const localExpress = Object.assign(()=>app,express);
     vm.runInNewContext(fs.readFileSync(path.join(root,'server.js'),'utf8'),{
@@ -23,8 +24,7 @@ const output = '/tmp/dmp-provisional-screenshots';
     });
     server = await new Promise(resolve=>{const s=listen(0,'127.0.0.1',()=>resolve(s));});
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const setup = await fetch(origin+'/api/setup-db');
-    assert.equal(setup.status,200,await setup.text());
+    await require('./helpers/legacy-schema').installLegacySchema(db);
     await db.exec(`INSERT INTO players(dmp_id,handle_name) VALUES('68160','　オガワ'),('2','　オガワ');
       INSERT INTO decks(name,image_url) VALUES('白緑ドギラゴン逆','https://card-fixture.invalid/card.png'),('ゴルギーオージャー',NULL);
       INSERT INTO events(shop_id,event_id,seq,event_name,event_date,participant_count) VALUES('s','e','1','仮登録テスト大会','2026-10-08',64),('s','e','2','別Seq','2026-10-08',64);
@@ -43,7 +43,7 @@ const output = '/tmp/dmp-provisional-screenshots';
     for(const width of [375,390,430,768,1440]){
       await db.exec("DELETE FROM event_results; DELETE FROM deck_history; UPDATE deck_memo_archive_players SET deck_id=NULL WHERE participant_key='b';");
       await page.setViewportSize({width,height:900});await page.goto(origin);await go('deck-memo');
-      await page.locator('#memo-archives-list button').first().click();await page.locator('#memo-archive-players tr').first().waitFor();
+      await page.locator('#memo-archives-list .saved-list-track button').first().click();await page.locator('#memo-archive-players tr').first().waitFor();
       const apply=async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/deck-memo/provisional-results')),page.locator('#memo-archive-provisional').click()]);await page.locator('#memo-provisional-status').filter({hasText:'仮反映しました'}).waitFor();};
       await apply();await check('apply',width);await fetchResults();
       assert.match(await page.locator('#result-kind').textContent(),/仮登録/);

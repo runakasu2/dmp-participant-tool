@@ -32,7 +32,8 @@ function installEventResetRoutes(app,pool) {
         WHERE e.id=ANY($1::int[]) AND h.shop_id=e.shop_id AND h.event_id=e.event_id AND h.seq=e.seq`,[ids]);
       const deleted=await client.query('DELETE FROM events WHERE id=ANY($1::int[]) RETURNING id',[ids]);
       if(deleted.rows.length!==ids.length) throw fail('大会情報が変更されました。一覧を更新して再試行してください。',409);
-      await client.query('COMMIT');active=false;
+      await req.auditMutation?.(client);
+    await client.query('COMMIT');active=false;
       res.json({success:true,deletedEventCount:deleted.rows.length});
     } catch(error) {
       if(active)try{await client.query('ROLLBACK');}catch(err){releaseError=err;console.error('大会リセットROLLBACKエラー:',err);}

@@ -26,8 +26,7 @@ test('RPS migration, APIs, alias history and existing data on PostgreSQL', async
       await routes.get(method+' '+route)({body,query,params},res);
       return res;
     };
-    const setup = await call('get','/api/setup-db');
-    assert.equal(setup.code,200,JSON.stringify(setup.body));
+    await require('./helpers/legacy-schema').installLegacySchema(db);
     await db.exec(`INSERT INTO players(dmp_id,handle_name) VALUES ('000123','同名'),('000456','同名'),('000789','ゼロ');
       INSERT INTO decks(name) VALUES ('正式A'),('正式B'),('正式C'),('別名衝突');
       INSERT INTO deck_aliases(deck_id,alias) VALUES (1,'旧A'),(1,'another A'),(1,'別名衝突'),(2,'old b');

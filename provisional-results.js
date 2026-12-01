@@ -49,6 +49,7 @@ function installProvisionalRoutes(app,pool) {
         VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(event_record_id) DO UPDATE SET
         source_archive_id=EXCLUDED.source_archive_id,source_name=EXCLUDED.source_name,source_key=EXCLUDED.source_key,players=EXCLUDED.players,updated_at=CURRENT_TIMESTAMP`,
       [archive.event_record_id,archiveId,archive.source,archive.admin_key,JSON.stringify(players)]);
+      await req.auditMutation?.(client);
       await client.query('COMMIT');active=false;
       res.json({success:true,count:players.length});
     }catch(error){if(active)try{await client.query('ROLLBACK');}catch(e){releaseError=e;}
@@ -69,14 +70,22 @@ function installProvisionalRoutes(app,pool) {
       const history=await client.query(`SELECT p.dmp_id,COALESCE(d.name,h.deck_name) AS deck_name FROM deck_history h JOIN players p ON p.id=h.player_id
         LEFT JOIN deck_aliases a ON a.alias=h.deck_name LEFT JOIN decks d ON d.name=h.deck_name OR d.id=a.deck_id
         WHERE h.shop_id=$1 AND h.event_id=$2 AND h.seq=$3 ORDER BY h.created_at DESC,h.id DESC`,[shopId,eventId,seq]);
-      const provisional=draft.rows[0]?.players||[];
+      const allowProvisional=req.can?.('memoArchives')!==false;
+      const provisional=allowProvisional ? draft.rows[0]?.players||[] : [];
+      if(!official.rows.length&&!provisional.length)throw fail('公式結果がありません。',404);
       // Resolve current master names without modifying the saved snapshot.
       const masters=await client.query('SELECT id,name FROM decks');const names=new Map(masters.rows.map(d=>[d.id,d.name]));
       for(const p of provisional)if(names.has(p.deckId))p.deckName=names.get(p.deckId);
       await client.query('COMMIT');active=false;
+      const merged=mergeResults(official.rows,provisional,req.can?.("history")===false?[]:history.rows);
+      if(req.can?.('usage')===false) {
+        delete merged.decks;
+        delete merged.knownCount;
+        delete merged.unknownCount;
+      }
       res.json({success:true,eventName:info.event_name,eventDate:info.event_date,format:info.format,
-        year:String(info.event_date||'').slice(0,4),shopId,eventId,held:seq,hasProvisional:Boolean(draft.rows.length),
-        ...mergeResults(official.rows,provisional,history.rows)});
+        year:String(info.event_date||'').slice(0,4),shopId,eventId,held:seq,hasProvisional:allowProvisional && Boolean(draft.rows.length),
+        ...merged});
     }catch(error){if(active)try{await client.query('ROLLBACK');}catch(e){releaseError=e;}res.status(error.status||500).json({success:false,error:error.status?error.message:'結果の読み込みに失敗しました。'});}
     finally{client?.release(releaseError);}
   });

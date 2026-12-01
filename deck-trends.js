@@ -1,4 +1,4 @@
-const {parseEventFilters}=require('./event-filters');
+const {parseEventFilters,filterEventsByName}=require('./event-filters');
 const {loadEventDeckRows,buildEventDeckSummary}=require('./event-deck-summary');
 async function getDeckTrends(db,query){
   const filters=parseEventFilters(query),params=[filters.format],conditions=['format=$1'];
@@ -13,10 +13,14 @@ async function getDeckTrends(db,query){
   }
   const result=await db.query(`SELECT id,shop_id,event_id,seq,event_name,event_date::text AS event_date,participant_count
     FROM events WHERE ${conditions.join(' AND ')} ORDER BY event_date ASC NULLS LAST,id ASC`,params);
-  const rows=await loadEventDeckRows(db,result.rows.map(e=>e.id)),byEvent=new Map();
+  if(query.eventName!==undefined && (typeof query.eventName!=='string'||query.eventName.length>255)) {
+    throw Object.assign(Error('大会名の条件が不正です。'),{status:400});
+  }
+  const selected=filterEventsByName(result.rows,query.eventName);
+  const rows=await loadEventDeckRows(db,selected.map(e=>e.id)),byEvent=new Map();
   for(const row of rows){if(!byEvent.has(row.event_record_id))byEvent.set(row.event_record_id,[]);byEvent.get(row.event_record_id).push(row);}
   const events=[],excludedEvents=[];
-  for(const event of result.rows){
+  for(const event of selected){
     const summary=buildEventDeckSummary(event,byEvent.get(event.id)||[]);
     const info={eventRecordId:event.id,eventName:event.event_name,eventDate:event.event_date,shopId:event.shop_id,eventId:event.event_id,seq:event.seq};
     if(!summary.registeredCount||!summary.participantCount||!event.event_date){

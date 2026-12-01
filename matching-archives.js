@@ -77,6 +77,7 @@ function installMatchingArchiveRoutes(app,pool,fetchImpl=fetch){
         FROM jsonb_to_recordset($2::jsonb) AS x(round integer,match_key text,table_no integer,sides jsonb,outcome text,winner_key text,reason text,raw_result jsonb)
         ON CONFLICT(archive_id,round,match_key) DO UPDATE SET
         table_no=EXCLUDED.table_no,sides=EXCLUDED.sides,outcome=EXCLUDED.outcome,winner_key=EXCLUDED.winner_key,reason=EXCLUDED.reason,raw_result=EXCLUDED.raw_result,updated_at=CURRENT_TIMESTAMP`,[archiveId,JSON.stringify(records)]);
+      await req.auditMutation?.(client);
       await client.query('COMMIT');active=false;res.json({success:true,archiveId,roundCount:rounds.length,matchCount:rounds.reduce((n,r)=>n+r.matches.length,0)});
     }catch(error){if(active)try{await client.query('ROLLBACK');}catch(e){releaseError=e;}res.status(error.status||500).json({success:false,error:error.status?error.message:'対戦表の保存に失敗しました。保存済みデータは維持しています。'});}
     finally{client?.release(releaseError);}
@@ -85,12 +86,20 @@ function installMatchingArchiveRoutes(app,pool,fetchImpl=fetch){
     try{const records=await pool.query(`SELECT a.id,a.provider,a.source_key,e.event_name,e.event_date::text AS event_date,e.shop_id,e.event_id,e.seq,e.format,
       COUNT(DISTINCT m.round)::int AS round_count,COUNT(m.match_key)::int AS match_count,a.updated_at
       FROM matching_archives a JOIN events e ON e.id=a.event_record_id LEFT JOIN matching_archive_matches m ON m.archive_id=a.id
-      GROUP BY a.id,e.id ORDER BY a.updated_at DESC NULLS LAST,a.created_at DESC NULLS LAST,a.id DESC`);res.json({success:true,archives:records.rows});}
+      GROUP BY a.id,e.id ORDER BY a.updated_at DESC NULLS LAST,a.created_at DESC NULLS LAST,a.id DESC`);const archives=req.can?.('matching')===false ? records.rows.map(({source_key,...row})=>row) : records.rows;
+      res.json({success:true,archives});}
     catch{res.status(500).json({success:false,error:'保存済み対戦表一覧を取得できませんでした。'});}
   });
   app.get('/api/matching-archives/:id',async(req,res)=>{
     let client,active=false,releaseError;
-    try{if(!validId(req.params.id))throw fail('対戦表IDが不正です。');client=await pool.connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');active=true;const data=await readMatchingArchive(client,Number(req.params.id));await client.query('COMMIT');active=false;res.json(data);}
+    try{if(!validId(req.params.id))throw fail('対戦表IDが不正です。');client=await pool.connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');active=true;const data=await readMatchingArchive(client,Number(req.params.id));await client.query('COMMIT');active=false;
+      if(req.can?.('matching')===false) {
+        delete data.adminKey;
+        delete data.sourceUrl;
+        delete data.memoEventId;
+        for(const round of data.rounds)for(const match of round.matches)delete match.rawResult;
+      }
+      res.json(data);}
     catch(error){if(active)try{await client.query('ROLLBACK');}catch(e){releaseError=e;}res.status(error.status||500).json({success:false,error:error.status?error.message:'保存済み対戦表を取得できませんでした。'});}
     finally{client?.release(releaseError);}
   });

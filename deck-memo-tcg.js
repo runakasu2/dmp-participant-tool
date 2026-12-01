@@ -7,7 +7,7 @@ function participant(row, source) {
     rawNo:row.raw_no,entryNo:row.raw_no,table:row.table_no,tableNumber:row.table_no,round:row.round,bye:row.bye,
     deckId:row.deck_id,deckName:row.deck_name};
 }
-async function loadTcgMemo({source,detail,pool,fetchImpl}) {
+async function loadTcgMemo({source,detail,pool,fetchImpl,recordAudit}) {
   if(!detail) throw fail('TCGマイスターではDMPランキング大会詳細URLも指定してください。');
   const matching=await fetchTcgMatching(source,fetchImpl);
   let client,active=false,releaseError;
@@ -36,6 +36,7 @@ async function loadTcgMemo({source,detail,pool,fetchImpl}) {
       LEFT JOIN decks d ON d.id=p.deck_id WHERE p.memo_event_id=$1`,[memoId]);
     const byKey=new Map(saved.rows.map(p=>[p.participant_key,p]));
     const participants=matching.participants.map(p=>participant(byKey.get(p.participantKey),source));
+    await recordAudit?.(client,{memoEventId:memoId});
     await client.query('COMMIT');active=false;
     return {success:true,...source,event:detail,memoEventId:memoId,latestRound:matching.latestRound,
       countDiagnostic:{build:'memo-count-diagnostic-20261001',latestRound:matching.latestRound,
@@ -47,5 +48,5 @@ async function loadTcgMemo({source,detail,pool,fetchImpl}) {
     throw err;
   } finally {client?.release(releaseError);}
 }
-async function updateTcgMemo(pool,source,body){return require('./deck-memo-external').updateExternalMemo(pool,source,body);}
+async function updateTcgMemo(pool,source,body,recordAudit){return require('./deck-memo-external').updateExternalMemo(pool,source,body,recordAudit);}
 module.exports={loadTcgMemo,updateTcgMemo};

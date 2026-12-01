@@ -1,5 +1,5 @@
 const {parseSugatoolUrl,fetchSugatool} = require('./matching-providers/sugatool');
-const {parseTcgUrl} = require('./matching-providers/tcg-meister');
+const {parseTcgUrl,fetchTcgMatching} = require('./matching-providers/tcg-meister');
 const {loadTcgMemo, updateTcgMemo} = require('./deck-memo-tcg');
 const {updateExternalMemo}=require('./deck-memo-external');
 // Verified against the public nojigikucs.com application bundle (2026-09-28).
@@ -118,8 +118,43 @@ function installMemoRoutes(app, pool, fetchImpl = fetch, fetchEventDetail = null
         catch { throw fail('DMPランキングの大会情報を取得できませんでした。URLを確認してください。', 502); }
         if (!detail.eventName || !detail.eventDate) throw fail('DMPランキングから大会名・開催日を取得できませんでした。', 502);
       }
+      if (req.can?.('matching',true) === false) {
+        if (source.provider==='tcg_meister' && !detail) throw fail('TCGマイスターではDMPランキング大会詳細URLも指定してください。');
+        let matching, rounds;
+        if (source.provider==='tcg_meister') matching=await fetchTcgMatching(source,fetchImpl);
+        else if (source.provider==='sugatool') matching=await fetchSugatool(source,fetchImpl);
+        else {
+          const [matches,users]=await Promise.all([
+            fetchSource('get-cs-info',adminKey,fetchImpl),
+            fetchSource('get-users',adminKey,fetchImpl).catch(()=>[])
+          ]);
+          matching=latestMatching(matches,users);
+          rounds=require('./matching-providers/nojigiku-results').normalizeNojigikuMatches(matches,users);
+        }
+        const key=source.tid || source.adminKey;
+        const {rows}=await pool.query(`SELECT m.id,e.format FROM deck_memo_events m LEFT JOIN events e ON e.id=m.event_record_id
+          WHERE m.source=$1 AND m.admin_key=$2 AND (
+            ($3::text IS NULL AND m.event_record_id IS NULL) OR (e.shop_id=$3 AND e.event_id=$4 AND e.seq=$5)
+          )`,[source.provider,key,detail?.shopId??null,detail?.eventId??null,detail?.held??null]);
+        const memo=rows[0];
+        const saved=memo ? await pool.query(`SELECT m.dmp_id,NULL::text AS participant_key,m.deck_id,d.name AS deck_name
+          FROM deck_memos m JOIN decks d ON d.id=m.deck_id WHERE m.memo_event_id=$1
+          UNION ALL SELECT p.dmp_id,p.participant_key,p.deck_id,d.name FROM deck_memo_external_players p
+          JOIN decks d ON d.id=p.deck_id WHERE p.memo_event_id=$1`,[memo.id]) : {rows:[]};
+        const byKey=new Map(saved.rows.map(row=>[row.participant_key || row.dmp_id,row]));
+        const decorate=player=>{
+          const deck=byKey.get(player.participantKey) || byKey.get(player.dmpId);
+          return {...player,deckId:deck?.deck_id??null,deckName:deck?.deck_name??null};
+        };
+        const participants=matching.participants.map(decorate);
+        return res.json({success:true,provider:source.provider,sourceUrl,adminKey:key,event:detail,
+          format:memo?.format || detail?.format || matching.format || null,memoEventId:memo?.id??null,
+          latestRound:matching.latestRound,participants,participantCount:participants.length,
+          registeredCount:participants.filter(player=>player.deckId!==null).length,
+          ...(rounds ? {rounds:rounds.map(r=>({...r,participants:r.participants.map(decorate)}))} : {})});
+      }
       if (source.provider === 'tcg_meister') {
-        const result = await loadTcgMemo({source, detail, pool, fetchImpl});
+        const result = await loadTcgMemo({source, detail, pool, fetchImpl, recordAudit:req.auditMutation});
         res.set?.('Cache-Control', 'no-store');
         return res.json(result);
       }
@@ -194,8 +229,8 @@ function installMemoRoutes(app, pool, fetchImpl = fetch, fetchEventDetail = null
     let client, active = false, releaseError;
     try {
       const source = detectProvider(req.body?.url);
-      if (source.provider === 'tcg_meister')return res.json(await updateTcgMemo(pool, source, req.body));
-      if(!req.body?.dmpId&&req.body?.participantKey)return res.json(await updateExternalMemo(pool,source,req.body));
+      if (source.provider === 'tcg_meister')return res.json(await updateTcgMemo(pool, source, req.body, req.auditMutation));
+      if(!req.body?.dmpId&&req.body?.participantKey)return res.json(await updateExternalMemo(pool,source,req.body,req.auditMutation));
       const {adminKey} = source;
       const {dmpId, deckId, memoEventId} = req.body || {};
       if (memoEventId !== undefined && (!Number.isInteger(memoEventId) || memoEventId <= 0 || memoEventId > 2147483647)) throw fail('メモ大会IDが不正です。');
@@ -217,7 +252,8 @@ function installMemoRoutes(app, pool, fetchImpl = fetch, fetchEventDetail = null
         : await client.query("SELECT id FROM deck_memo_events WHERE source = $3 AND admin_key = $1 AND id = $2", [adminKey, memoEventId,source.provider]);
       if (!event.rows.length) throw fail('先に最新の対戦表を取得してください。', 404);
       await require('./memo-write').writeDmpMemo(client,event.rows[0].id,dmpId,deckId);
-      await client.query('COMMIT'); active = false;
+      await req.auditMutation?.(client);
+    await client.query('COMMIT'); active = false;
       res.json({success: true, deckId: deck?.id ?? null, deckName: deck?.name ?? null});
     } catch (error) {
       if (active) {

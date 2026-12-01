@@ -18,6 +18,7 @@ function renderCheckinCounts(){
 
 function renderPredictionSummary() {
   renderCheckinCounts();
+  if (globalThis.dmpCan?.('prediction')===false) return;
   const summary = buildPredictionSummary(currentPredictionTargets(), predictionDecks);
   renderDeckPieChart(document.getElementById('prediction-summary-pie'),
     summary.decks.map(deck=>deck.unknown?{...deck,deckName:'予想不明'}:{...deck,image_url:predictionDecks.find(master=>master.name===deck.deckName)?.image_url}),{total:summary.participantCount});
@@ -98,7 +99,11 @@ function createPredictionCell(participant, decks, event, onPredictionChanged = (
   };
   save.addEventListener("click", () => update("manual"));
   reset.addEventListener("click", () => update("auto"));
-  cell.append(label, select, save, reset, status);
+  cell.append(label);
+  if (globalThis.dmpCan?.('prediction',true) !== false) {
+    reset.className='auth-admin';
+    cell.append(select, save, reset, status);
+  }
   render();
   return cell;
 }
@@ -464,7 +469,7 @@ button.addEventListener(
 
       const response =
         await fetch(
-          "/api/participants",
+          "/api/participants" + (globalThis.dmpCan?.("participants")===false?"?purpose=prediction":""),
           {
             method:
               "POST",
@@ -666,28 +671,18 @@ resultButton.addEventListener(
         true;
 
       resultButton.textContent =
-        "大会結果取得中...";
+        globalThis.dmpCan?.("results")===false ? "使用デッキ取得中..." : "大会結果取得中...";
 
 
       // --------------------------
       // 大会詳細URLをサーバーへ送信
       // --------------------------
 
-      const data = await fetchResultsView(input);
+      const historyOnly=globalThis.dmpCan?.('results')===false;
+      const data = historyOnly ? await fetchHistoryView(input) : await fetchResultsView(input);
 
       document.getElementById("result-event-name").textContent = data.eventName || "大会名未取得";
       document.getElementById("result-event-date").textContent = data.eventDate || "開催日未取得";
-
-      console.log(
-        "大会情報・結果:",
-        data
-      );
-
-
-      console.log(
-        "自動生成された大会結果URL:",
-        data.resultUrl
-      );
 
 
       // --------------------------
@@ -723,7 +718,7 @@ resultButton.addEventListener(
       // --------------------------
 
       const deckResponse =
-        await fetch(
+        historyOnly || globalThis.dmpCan?.('history') === false ? null : await fetch(
           "/api/deck-history" +
           "?shopId=" +
           encodeURIComponent(
@@ -741,10 +736,10 @@ resultButton.addEventListener(
 
 
       const deckData =
-        await deckResponse.json();
+        deckResponse ? await deckResponse.json() : {decks:[]};
 
 
-      if (!deckResponse.ok) {
+      if (deckResponse && !deckResponse.ok) {
 
         throw new Error(
           deckData.detail ||
@@ -758,9 +753,9 @@ resultButton.addEventListener(
       // DMP IDごとに保存済みデッキ整理
       // --------------------------
 
-      const masterResponse = await fetch("/api/decks?sort=usage", {cache:"no-store"});
-      const masterData = await masterResponse.json();
-      if (!masterResponse.ok) throw new Error(masterData.error || "デッキ一覧を取得できませんでした。");
+      const masterResponse = globalThis.dmpCan?.("history") === false ? null : await fetch("/api/decks?sort=usage", {cache:"no-store"});
+      const masterData = masterResponse ? await masterResponse.json() : {decks:[]};
+      if (masterResponse && !masterResponse.ok) throw new Error(masterData.error || "デッキ一覧を取得できませんでした。");
 
       data.deckCatalog = masterData.decks;
       const savedDecks = {};
@@ -821,6 +816,7 @@ resultButton.addEventListener(
               "td"
             );
 
+          rankCell.className = "auth-results";
           rankCell.textContent =
             participant.rank ??
             "-";
@@ -855,9 +851,11 @@ resultButton.addEventListener(
             );
 
 
+          deckCell.classList.add('auth-history');
           const savedDeck = participant.deckName || savedDecks[String(participant.id)];
           participant.deckName = savedDeck || null;
           const deckInput = createDeckSelect(masterData.decks, {format:data.format, deckName:savedDeck, label:participant.name + "の使用デッキ"});
+          deckInput.classList.add('auth-history-edit');
           resultDeckInputs.set(String(participant.id), deckInput);
           const deckNote = document.createElement("small");
           deckNote.textContent = deckInput.unmatchedDeckName
@@ -1024,6 +1022,7 @@ resultButton.addEventListener(
             deckNote.textContent += ' ／ 変更は元のデッキメモで行い、再反映してください。';
             idCell.textContent = participant.id || 'DMP ID未対応';
           }
+          saveCell.classList.add('auth-history-edit');
           saveCell.appendChild(saveButton);
 
 
@@ -1056,7 +1055,9 @@ resultButton.addEventListener(
 
 
       renderResultsDistribution(data);
-      void setMemoImportTarget(data.resultKind === "provisional" ? null : {shopId:String(data.shopId),eventId:String(data.eventId),seq:String(data.held)},resultDeckInputs);
+      if (!historyOnly && globalThis.dmpCan?.('memoArchives')!==false && globalThis.dmpCan?.('history',true)!==false) {
+        void setMemoImportTarget(data.resultKind === "provisional" ? null : {shopId:String(data.shopId),eventId:String(data.eventId),seq:String(data.held)},resultDeckInputs);
+      }
 
       document.getElementById(
         "result-count"
@@ -1067,7 +1068,7 @@ resultButton.addEventListener(
 
 
       alert(
-        "大会結果を取得しました。\n" +
+        (historyOnly ? "使用デッキ記録を取得しました。\n" : "大会結果を取得しました。\n") +
         data.count +
         "人\n\n" +
         "開催日：" +
@@ -1094,7 +1095,7 @@ resultButton.addEventListener(
         false;
 
       resultButton.textContent =
-        "大会結果を取得";
+        globalThis.dmpCan?.("results")===false ? "記録を表示" : "大会結果を取得";
     }
   }
 );
@@ -1193,6 +1194,7 @@ let loadedEvents=null;
 const eventNameSearch=document.getElementById('events-name-search');
 function selectedEvents(){return filterEventsByName(loadedEvents||[],eventNameSearch.value);}
 function readEventAnalysisFilters(){
+ if(globalThis.dmpCan?.('events')===false) return {...eventFilters,eventName:eventNameSearch.value.trim()};
  if(loadedEvents===null)throw Error('大会一覧の取得完了後に分析を表示してください。');
  return {...eventFilters,eventIds:selectedEvents().map(event=>event.id)};
 }
@@ -1278,6 +1280,14 @@ async function loadEvents(afterReset = false) {
 
   list.textContent = '読み込み中...';
 
+  if(globalThis.dmpCan?.('events')===false){
+    if(refreshTrendAfterLoad)void deckTrendControls.load();
+    if(refreshPeriodAfterLoad)void deckPeriodControls.load();
+    if(refreshBestFourAfterLoad)void bestFourControls.load();
+    refreshTrendAfterLoad=refreshPeriodAfterLoad=refreshBestFourAfterLoad=false;
+    eventResetControls.endLoad();
+    return;
+  }
   try {
 
     const response =
@@ -1375,9 +1385,11 @@ async function loadEventResults(event) {
     const data = await response.json();
     if (request !== eventResultsRequest) return;
     if (!response.ok) throw new Error(data.error || "取得に失敗しました。");
-    resultStatus.textContent = data.count ? "保存済み：" + data.count + "人。プレイヤーをクリックすると個人ページを表示します。" : "保存済み大会結果がありません。";
+    resultStatus.textContent = data.count ? "保存済み：" + data.count + "人。" + (globalThis.dmpCan?.('players')===false?'':'プレイヤーをクリックすると個人ページを表示します。') : "保存済み大会結果がありません。";
     for (const player of data.participants) {
       const row = addRow(resultList, [player.rank == null ? "順位不明" : player.rank + "位", player.id, player.name, player.deckName?.trim() ? player.deckName : "未登録"]);
+      row.children[3].classList.add("auth-history");
+      if(globalThis.dmpCan?.("players")===false)continue;
       row.className = "event-result-player";
       row.addEventListener("click", () => openPlayerDetail(player.id));
       const button = document.createElement("button");
@@ -1406,7 +1418,7 @@ async function openEventDetail(
   const summaryVersion=++eventSummaryVersion;
   setDeckSummaryView('list');
   document.getElementById('deck-summary-pie').textContent='読み込み中...';
-  void loadEventResults(event);
+  if(globalThis.dmpCan?.("results")!==false)void loadEventResults(event);
 
   pageParticipants.style.display =
     "none";
@@ -1485,6 +1497,7 @@ async function openEventDetail(
     );
 
 
+  if(globalThis.dmpCan?.('usage')===false)return;
   summary.textContent =
     "読み込み中...";
 
@@ -1792,7 +1805,7 @@ async function openEventDetail(
     // 個人ページへ移動
     // --------------------------
 
-    userRow.addEventListener(
+    if (globalThis.dmpCan?.("players")!==false) userRow.addEventListener(
       "click",
       (event) => {
 
@@ -2273,7 +2286,7 @@ playerSearchInput.addEventListener(
 // ========================================
 
 async function openPlayerDetail(
-  dmpId, guestId
+  dmpId, guestId, rpsOnly = false
 ) {
 
   try {
@@ -2281,7 +2294,7 @@ async function openPlayerDetail(
     const response =
       await fetch(
         guestId ? "/api/rps/guests/" + encodeURIComponent(guestId)
-          : "/api/player-detail?dmpId=" + encodeURIComponent(dmpId)
+          : "/api/player-detail?dmpId=" + encodeURIComponent(dmpId) + (rpsOnly?"&rpsOnly=1":"")
       );
 
 
@@ -2314,9 +2327,9 @@ async function openPlayerDetail(
     );
 
 
-    // --------------------------
-    // プレイヤー情報
-    // --------------------------
+    pagePlayerDetail.dataset.returnPage = rpsOnly ? 'rps' : 'players';
+    pagePlayerDetail.classList.toggle('auth-rps-detail',rpsOnly);
+    document.getElementById('back-players').textContent=rpsOnly?'じゃんけん記録へ戻る':'検索へ戻る';
 
     document.getElementById(
       "player-detail-name"
@@ -2486,6 +2499,10 @@ backPlayersButton.addEventListener(
   "click",
   () => {
 
+    if (pagePlayerDetail.dataset.returnPage==='rps') {
+      document.getElementById('menu-rps').click();
+      return;
+    }
     hideAllPages();
     clearActiveMenus();
 
@@ -2512,6 +2529,7 @@ function initializeDeckFormats() {
   const tabs=document.getElementById('deck-format-tabs');
   for(const [format,label] of [...Object.entries(DECK_FORMAT_LABELS),['all','すべて（所属を編集）']]) {
     const button=document.createElement('button');button.textContent=label;button.type='button';
+
     button.dataset.deckFormat=format;button.addEventListener('click',()=>{deckManagementFormat=format;selectedDeckId=null;renderDeckManagement();});tabs.appendChild(button);
   }
   document.getElementById('deck-search').addEventListener('input',event=>{deckSearchQuery=event.target.value;renderDeckManagement();});
@@ -2935,7 +2953,9 @@ editArea.appendChild(
 
 
         deckBox.appendChild(name);
-        deckBox.append(formats,formatSave);
+        if(globalThis.dmpCan?.('decks',true)!==false)deckBox.append(formats,formatSave);
+        editArea.classList?.add('auth-decks-edit');
+        aliasArea.classList?.add('auth-decks-edit');
         deckBox.appendChild(editArea);
         deckBox.appendChild(aliasText);
         deckBox.appendChild(aliasArea);
@@ -2997,7 +3017,8 @@ editArea.appendChild(
         mergeArea.appendChild(mergeLabel);
         mergeArea.appendChild(mergeSelect);
         mergeArea.appendChild(mergeButton);
-        deckBox.appendChild(createDeckImageEditor(deck));
+        if(globalThis.dmpCan?.("decks",true)!==false)deckBox.appendChild(createDeckImageEditor(deck));
+        mergeArea.classList?.add("auth-admin");
         deckBox.appendChild(mergeArea);
 
 
@@ -3164,6 +3185,7 @@ function renderParticipantRows() {
             );
 
 
+          deckCell.classList.add("auth-history");
           if (participant.id == null) {
             deckCell.textContent = "DMP ID未確認のため履歴照合なし";
           } else if (participant.prediction?.autoStatus === "unavailable") {
@@ -3191,12 +3213,12 @@ function renderParticipantRows() {
             event.stopPropagation();
             openPlayerDetail(participant.id);
           });
-          if(participant.id != null) nameCell.replaceChildren(playerButton);
+          if(participant.id != null && globalThis.dmpCan?.("players")!==false) nameCell.replaceChildren(playerButton);
           const badge=document.createElement('small');
           badge.textContent=(participant.dayOf?' 当日枠':' DMP参加表明')+(participant.confirmed===true?'・参加確定':participant.confirmed===false?'・参加未確定':'・参加状態未確認');
           nameCell.appendChild(badge);
           row.className = "event-result-player";
-          if(participant.id != null) row.addEventListener("click", () => openPlayerDetail(participant.id));
+          if(participant.id != null && globalThis.dmpCan?.("players")!==false) row.addEventListener("click", () => openPlayerDetail(participant.id));
 
           row.appendChild(
             idCell
@@ -3211,7 +3233,7 @@ function renderParticipantRows() {
           );
 
 
-          row.appendChild(createPredictionCell(participant, data.decks, {shopId, eventId, seq, format:data.format}, () => {
+          if(participant.prediction) row.appendChild(createPredictionCell(participant, data.decks, {shopId, eventId, seq, format:data.format}, () => {
             for(const p of [...dmpPredictionParticipants,...[...checkinSnapshots.values()].flatMap(snapshot=>snapshot.participants)]) {
               if(participant.id != null ? String(p.id)===String(participant.id) : p.externalKey===participant.externalKey) p.prediction=participant.prediction;
             }
@@ -3226,8 +3248,18 @@ function renderParticipantRows() {
 
 }
 document.getElementById('checkin-confirmed-only').addEventListener('change',()=>{renderParticipantRows();renderPredictionSummary();});
+document.getElementById('event-url').addEventListener('change',event=>{
+ if(globalThis.dmpCan?.('participants')!==false || globalThis.dmpCan?.('prediction')!==false) return;
+ const input=event.currentTarget,value=input.value;
+ resetButton.click();
+ input.value=value;
+});
 document.getElementById('get-checkins').addEventListener('click',async()=>{
  const status=document.getElementById('checkin-load-status'), trigger=document.getElementById('get-checkins');
+ if(!participantEvent && globalThis.dmpCan?.('participants')===false && globalThis.dmpCan?.('prediction')===false) {
+  try {participantEvent=resultEventKey(document.getElementById('event-url').value.trim());}
+  catch(error){status.textContent=error.message;return;}
+ }
  if(!participantEvent){status.textContent='先にDMP参加表明者を取得してください。';return;}
  const generation=participantGeneration;
  trigger.disabled=true;status.textContent='チェックイン参加者を取得しています…';
@@ -3239,7 +3271,8 @@ document.getElementById('get-checkins').addEventListener('click',async()=>{
   checkinSnapshots.set(data.provider+':'+data.sourceKey,{participants:data.participants,statusParticipants:data.statusParticipants||data.participants});
   predictionParticipants=mergeCheckins(dmpPredictionParticipants,[...checkinSnapshots.values()].flatMap(snapshot=>snapshot.participants),[...checkinSnapshots.values()].flatMap(snapshot=>snapshot.statusParticipants));
   const added=predictionParticipants.filter(p=>!oldKeys.has(p.id!=null?'dmp:'+p.id:p.externalKey)).length;
-  renderParticipantRows({...data,decks:predictionDecks,format:participantEvent.format});renderPredictionSummary();
+  if(!predictionDecks.length && data.decks?.length)predictionDecks=data.decks;
+  renderParticipantRows({...data,decks:predictionDecks,format:participantEvent.format || data.format});renderPredictionSummary();
   status.textContent=`取得しました。今回追加：${added}人。`+(data.recentDecksMessage||'');
  }catch(error){if(generation===participantGeneration)status.textContent='取得失敗：'+error.message;}
  finally{trigger.disabled=false;}

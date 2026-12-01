@@ -70,7 +70,8 @@ function installArchiveRoutes(app, pool) {
           entry_no = EXCLUDED.entry_no, table_no = EXCLUDED.table_no, round = EXCLUDED.round,
           deck_id = EXCLUDED.deck_id, updated_at = CURRENT_TIMESTAMP
       `, [archiveId, JSON.stringify(snapshots)]);
-      await client.query('COMMIT'); active = false;
+      await req.auditMutation?.(client);
+    await client.query('COMMIT'); active = false;
       res.json({success:true,archiveId});
     } catch (err) {
       if (active) { try { await client.query('ROLLBACK'); } catch (rollbackError) { releaseError = rollbackError; } }
@@ -100,7 +101,8 @@ function installArchiveRoutes(app, pool) {
         await client.query('DELETE FROM deck_memo_roster WHERE memo_event_id = ANY($1::int[])', [memoEventIds]);
         await client.query('DELETE FROM deck_memo_events WHERE id = ANY($1::int[])', [memoEventIds]);
       }
-      await client.query('COMMIT'); active = false;
+      await req.auditMutation?.(client);
+    await client.query('COMMIT'); active = false;
       res.json({success:true,memoEventIds});
     } catch (err) {
       if (active) { try { await client.query('ROLLBACK'); } catch (rollbackError) { releaseError = rollbackError; } }
@@ -119,7 +121,8 @@ function installArchiveRoutes(app, pool) {
         LEFT JOIN deck_memo_archive_players p ON p.archive_id = a.id
         GROUP BY a.id ORDER BY a.updated_at DESC NULLS LAST, a.created_at DESC NULLS LAST, a.id DESC
       `);
-      res.json({success:true,events:result.rows});
+      const events=req.can?.('matching')===false ? result.rows.map(({admin_key,...row})=>row) : result.rows;
+      res.json({success:true,events});
     } catch(err) {
       console.error('保存済みメモ一覧エラー:',err.message);
       res.status(500).json({success:false,error:'保存済みデッキメモ一覧を取得できませんでした。'});
@@ -147,7 +150,8 @@ function installArchiveRoutes(app, pool) {
         bye:p.bye,matchStatus:p.match_status,dmpHandleName:p.dmp_handle_name,
         entryNo:p.entry_no,table:p.table_no,round:p.round,deckId:p.deck_id,deckName:p.deck_name}));
       res.json({success:true,event:{id:a.id,shopId:a.shop_id,eventId:a.event_id,seq:a.seq,
-        eventName:a.event_name,eventDate:a.saved_date,provider:a.source,tid:a.source==='tcg_meister'?a.admin_key:null,adminKey:a.admin_key,sourceUrl:a.source_url,
+        eventName:a.event_name,eventDate:a.saved_date,provider:a.source,
+        ...(req.can?.('matching')===false ? {} : {tid:a.source==='tcg_meister'?a.admin_key:null,adminKey:a.admin_key,sourceUrl:a.source_url}),
         createdAt:a.created_at,updatedAt:a.updated_at},participants,
         participantCount:participants.length,registeredCount:participants.filter(p=>p.deckId!==null).length});
     } catch(err) {

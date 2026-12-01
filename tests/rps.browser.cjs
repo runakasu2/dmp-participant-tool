@@ -15,6 +15,7 @@ const output = '/tmp/dmp-rps-screenshots';
   try {
     const pool = {query:(sql,args)=>args ? db.query(sql,args) : db.exec(sql).then(rows=>rows.at(-1)),connect:async()=>({query:pool.query,release(){}})};
     const app = express();
+    app.use(express.static(root));
     const listen = app.listen.bind(app); app.listen = () => {};
     const localExpress = Object.assign(()=>app,express);
     vm.runInNewContext(fs.readFileSync(path.join(root,'server.js'),'utf8'),{
@@ -23,8 +24,7 @@ const output = '/tmp/dmp-rps-screenshots';
     });
     server = await new Promise(resolve=>{const s=listen(0,'127.0.0.1',()=>resolve(s));});
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const setup = await fetch(origin+'/api/setup-db');
-    assert.equal(setup.status,200,await setup.text());
+    await require('./helpers/legacy-schema').installLegacySchema(db);
     await db.exec(`INSERT INTO players(dmp_id,handle_name) VALUES ('000123','同名プレイヤー・長いハンドルネーム'),('000456','同名プレイヤー・長いハンドルネーム');
       INSERT INTO decks(name) VALUES ('クローシスモウジャキングダム'),('白緑ドギラゴン逆'),('ジョーカーズ');
       INSERT INTO deck_aliases(deck_id,alias) VALUES (1,'旧名');`);

@@ -44,7 +44,8 @@
       else button.removeAttribute('aria-current');
     });
     more.classList.toggle('has-active', ['decks', 'players', 'rps', 'winrate'].includes(parent));
-    document.getElementById('current-page-label').textContent = pageNames[key] || '大会データ';
+    const label = ['participants','results','events'].includes(key) && menu.querySelector('[aria-controls="page-' + key + '"] span:last-child')?.textContent;
+    document.getElementById('current-page-label').textContent = label || pageNames[key] || '大会データ';
     if (currentPage && currentPage !== page) {
       closeMore();
       window.scrollTo({top: 0, behavior: 'instant'});
@@ -90,7 +91,7 @@
       toggle.setAttribute('aria-expanded',String(expanded));
       if(!toggle.classList.contains('compact-name-toggle'))toggle.textContent=expanded?'閉じる':'詳細';
     });
-    const host=id==='participant-list' ? row.querySelector('.prediction-cell') : row.querySelector('.is-player-name');
+    const host=(id==='participant-list' && row.querySelector('.prediction-cell')) || row.querySelector('.is-player-name');
     if(host?.classList.contains('is-player-name') && !host.querySelector('.player-detail-link')) {
       const full=document.createElement('span');full.className='compact-name-text';
       full.textContent=host.textContent;

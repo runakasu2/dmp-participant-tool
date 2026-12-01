@@ -36,7 +36,7 @@ async function searchGuests(db, query) {
     FROM rps_guests WHERE handle_name ILIKE $1 ORDER BY handle_name, id LIMIT 50`, [pattern]);
   return result.rows;
 }
-async function saveRecord(pool, input) {
+async function saveRecord(pool, input, recordAudit) {
   const data = validateRecord(input);
   const client = await pool.connect();
   let active = false;
@@ -61,6 +61,7 @@ async function saveRecord(pool, input) {
     const saved = await client.query(`INSERT INTO rock_paper_scissors_records (player_id, guest_id, hand)
       VALUES ($1, $2, $3) RETURNING id, hand, created_at`, [playerId, guestId ?? null, data.hand]);
     await writeTies(client, saved.rows[0].id, data.ties || []);
+    await recordAudit?.(client,{id:saved.rows[0].id});
     await client.query('COMMIT'); active = false;
     return {record: {...saved.rows[0], ties: data.ties || []}, player};
   } catch (error) {
@@ -98,7 +99,7 @@ async function resolveOwner(db, input) {
   return {column:input.dmpId?'player_id':'guest_id', id:row.id,
     player:input.dmpId?{dmpId:row.dmp_id,handleName:row.handle_name}:{guestId:row.id,handleName:row.handle_name}};
 }
-async function editRecord(pool, id, input) {
+async function editRecord(pool, id, input, recordAudit) {
   if (!validRecordId(id)) throw badRequest('記録IDが不正です。');
   const data=validateRecord(input);if(data.createGuest)throw badRequest('既存の記録先を選択してください。');
   const client=await pool.connect();let active=false,releaseError;
@@ -109,6 +110,7 @@ async function editRecord(pool, id, input) {
     if(!saved.rows.length)throw Object.assign(new Error('このプレイヤーの記録が見つかりません。'),{status:404});
     if(Object.hasOwn(data,'ties')){await client.query('DELETE FROM rps_record_ties WHERE record_id=$1',[Number(id)]);await writeTies(client,Number(id),data.ties);}
     const ties=await client.query('SELECT hand FROM rps_record_ties WHERE record_id=$1 ORDER BY position',[Number(id)]);
+    await recordAudit?.(client,{id:saved.rows[0].id});
     await client.query('COMMIT');active=false;
     return {record:{...saved.rows[0],ties:ties.rows.map(row=>row.hand)},player:owner.player};
   } catch(error){if(active)try{await client.query('ROLLBACK');}catch(e){releaseError=e;}throw error;}
@@ -117,14 +119,14 @@ async function editRecord(pool, id, input) {
 
 function installRpsRoutes(app, pool) {
   app.post('/api/rps/records', async (req, res) => {
-    try { res.status(201).json({success: true, ...await saveRecord(pool, req.body)}); }
+    try { res.status(201).json({success: true, ...await saveRecord(pool, req.body, req.auditMutation)}); }
     catch (error) {
       if (!error.status) console.error('じゃんけん記録エラー:', error);
       res.status(error.status || 500).json({success: false, error: error.status ? error.message : 'じゃんけんデータを保存できませんでした。'});
     }
   });
   app.put('/api/rps/records/:id', async (req,res)=> {
-    try{res.json({success:true,...await editRecord(pool,req.params.id,req.body)});}
+    try{res.json({success:true,...await editRecord(pool,req.params.id,req.body,req.auditMutation)});}
     catch(error){res.status(error.status||500).json({success:false,error:error.status?error.message:'記録を更新できませんでした。保存内容は保持しています。'});}
   });
   app.get('/api/rps/records',async(req,res)=>{

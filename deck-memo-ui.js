@@ -45,8 +45,8 @@ function normalizeMemoMatching(matching) {
   const clientId=typeof crypto!=='undefined'?crypto.randomUUID():String(Math.random());
   let chosenIdentity='', bindings=[], stream=null, syncTimer=null, syncBusy=false, syncAgain=false, generation=0;
   const identity=p=>p.dmpId?'dmp:'+p.dmpId:p.participantKey?'key:'+p.participantKey:'entry:'+p.entryNo;
-  try {author.value=localStorage.getItem('deck-memo-author')||'';}catch {}
-  author.addEventListener('input',()=>{try{localStorage.setItem('deck-memo-author',author.value);}catch{} chosenIdentity='';if(current)render(deckCatalog);});
+  try {if(!globalThis.dmpCan)author.value=localStorage.getItem('deck-memo-author')||'';}catch {}
+  author.addEventListener('input',()=>{try{if(!globalThis.dmpCan)localStorage.setItem('deck-memo-author',author.value);}catch{} chosenIdentity='';if(current)render(deckCatalog);});
   function updateBindings(except){
     for(const b of bindings){
       if(b===except||b.select===document.activeElement||b.pending)continue;
@@ -79,7 +79,7 @@ function normalizeMemoMatching(matching) {
   }
   function connectStream(){
     closeStream();manual.disabled=!current?.memoEventId;
-    if(typeof EventSource==='undefined'||!current?.memoEventId||page.style.display==='none')return;
+    if(globalThis.dmpCan?.('matching')===false||typeof EventSource==='undefined'||!current?.memoEventId||page.style.display==='none')return;
     stream=new EventSource('/api/deck-memo/events?memoEventId='+current.memoEventId);
     stream.addEventListener('ready',queueSync);
     stream.addEventListener('change',event=>{try{const data=JSON.parse(event.data);if(data.origin===clientId&&!saving&&data.players&&!data.drafts&&current){const byKey=new Map(data.players.map(p=>[p.participant_key?'key:'+p.participant_key:'dmp:'+p.dmp_id,p]));if([...current.participants,...(current.rounds||[]).flatMap(r=>r.participants)].every(p=>{const saved=byKey.get(identity(p));return (saved?.deck_id??null)===(p.deckId??null)&&(saved?.deck_name??null)===(p.deckName??null);}))return;}}catch{}queueSync();});
@@ -106,7 +106,7 @@ function normalizeMemoMatching(matching) {
     hideAllPages(); clearActiveMenus();
     page.style.display = 'block'; menu.classList.add('active');
     connectStream();
-    void loadArchives();
+    if(globalThis.dmpCan?.("memoArchives")!==false)void loadArchives();
     document.dispatchEvent(new Event('matching-archives-refresh'));
   });
   const updateSummary = () => {
@@ -167,12 +167,17 @@ function normalizeMemoMatching(matching) {
       if(player.opponentName){row.title='対戦相手：'+player.opponentName;const detail=document.createElement('details');detail.className='matching-player-detail';const label=document.createElement('summary');label.textContent=player.name;const text=document.createElement('span');text.textContent='プレイヤー：'+player.name+' ／ 対戦相手：'+player.opponentName+' ／ '+(player.outcome==='win_loss'?(player.winnerKey===player.participantKey?'勝ち':'負け'):player.outcome==='double_loss'?'両者敗北':player.outcome==='bye'?'不戦勝表記／相手なし':'勝敗未判定');detail.append(label,text);row.cells[tcg?1:2].replaceChildren(detail);}
       const cell = document.createElement('td');
       const select = createDeckSelect(decks, {format:current.event?.format || current.format, deckId:player.deckId, deckName:player.deckName, label:player.name + 'の使用デッキ'});
+      if(document.body?.classList?.contains('auth-no-admin')) {
+        select.options[0].disabled=true;
+      }
       select.disabled=pairingBusy || ((!tcg||loaded.saved)&&!player.dmpId&&!player.memoExternal) || (loaded.saved && !loaded.memoEventId);
       select.dataset.memoReadOnly=String(select.disabled&&!pairingBusy);
       selects.push(select);
       const saved = document.createElement('small'); saved.setAttribute('role', 'status');
       const showSaveStatus = (text, state) => {
-        saved.textContent = state==='saved'?'✓':state==='empty'?'未':state==='saving'?'…':'!';
+        saved.textContent = globalThis.dmpCan?.('matching',true)===false
+          ? player.deckName || '未登録'
+          : state==='saved'?'✓':state==='empty'?'未':state==='saving'?'…':'!';
         saved.setAttribute('aria-label', state==='saved'?'登録済み：'+text:state==='empty'?'未登録：'+text:text);
         saved.setAttribute('data-save-state', state);
         saved.setAttribute('title', text);
@@ -198,6 +203,7 @@ function normalizeMemoMatching(matching) {
           showSaveStatus(error.message + ' 選び直して再試行してください。', 'error');
         } finally { binding.pending=false;for(const b of bindings)if(identity(b.player)===identity(player))b.select.disabled=b.select.dataset.memoReadOnly==='true';select.disabled = false; saving--; refresh.disabled = saving > 0; updateSummary();updateBindings(binding);if(syncAgain){syncAgain=false;queueSync();} }
       });
+      select.classList?.add('auth-matching-edit');
       cell.append(select, saved); row.appendChild(cell); destination.appendChild(row);
     }
     updateSummary();
@@ -246,7 +252,7 @@ function normalizeMemoMatching(matching) {
   document.addEventListener('memo-open-matching-archive',event=>{
     if(saving||archiveBusy||refresh.disabled)return;
     current=event.detail.matching;deckCatalog=event.detail.decks;displayRound=current.rounds.some(r=>r.round===event.detail.displayRound)?event.detail.displayRound:current.latestRound;setTcgSettings(current.tcgSettings);
-    input.value=current.sourceUrl;dmpInput.value='https://www.dmp-ranking.com/event.asp?'+new URLSearchParams({ShopID:current.event.shopId,EventID:current.event.eventId,Seq:current.event.held});
+    input.value=current.sourceUrl || '';dmpInput.value='https://www.dmp-ranking.com/event.asp?'+new URLSearchParams({ShopID:current.event.shopId,EventID:current.event.eventId,Seq:current.event.held});
     updateRoundOptions();render(deckCatalog);connectStream();status.textContent='保存済み対戦表を表示しています。'+(!current.memoEventId?' 元のデッキメモがないため、デッキは参照のみです。':'');
   });
   document.addEventListener('matching-archive-deleted',event=>{if(current?.archiveId!==event.detail.archiveId)return;current=null;displayRound=null;list.replaceChildren();selects=[];updateRoundOptions();updateSummary();status.textContent='保存済み対戦表を削除しました。デッキメモは保持しています。';});
@@ -267,7 +273,7 @@ function normalizeMemoMatching(matching) {
       title.textContent = data.event.eventName;
       info.textContent = data.event.eventDate + ' ／ 参加者：' + data.participantCount + '人 ／ デッキ登録：' + data.registeredCount +
         ' / ' + data.participantCount + ' ／ 未登録：' + (data.participantCount - data.registeredCount) +
-        (data.event.provider === 'tcg_meister' ? '人 ／ TCGマイスター tid：' : '人 ／ admin：') + data.event.adminKey;
+        '人' + (data.event.adminKey ? (data.event.provider === 'tcg_meister' ? ' ／ TCGマイスター tid：' : ' ／ admin：') + data.event.adminKey : '');
       const tcg = data.event.provider === 'tcg_meister';
       const head = document.getElementById('memo-archive-head'); head.replaceChildren();
       for (const label of tcg ? ['保存時のハンドルネーム','使用デッキ'] : ['DMP ID','保存時のハンドルネーム','使用デッキ']) {

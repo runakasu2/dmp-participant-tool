@@ -17,7 +17,7 @@ function installMemoSync(app, pool) {
   app.get('/api/deck-memo/state', async(req,res)=>{
     const id=Number(req.query.memoEventId);
     if(!Number.isInteger(id)||id<=0)return res.status(400).json({success:false,error:'大会IDが不正です。'});
-    try {res.set('Cache-Control','no-store');res.json(await snapshot(id));}
+    try {res.set('Cache-Control','no-store');const state=await snapshot(id); if(req.can?.("drafts")===false)delete state.drafts;res.json(state);}
     catch {res.status(500).json({success:false,error:'メモを更新できませんでした。'});}
   });
   app.get('/api/deck-memo/events',async(req,res)=>{
@@ -29,12 +29,15 @@ function installMemoSync(app, pool) {
       if(!event)return res.status(404).end();
       // DMP event key is authoritative; unlinked drafts stay provider/memo scoped.
       const key=event.shop_id!=null?JSON.stringify([event.shop_id,event.event_id,event.seq]):'draft:'+id;
-      const initial=JSON.stringify(await snapshot(id));
+      const initial=await snapshot(id);
+      const drafts=req.can?.('drafts')!==false;
+      if(!drafts)delete initial.drafts;
       if(req.destroyed)return;
-      res.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
+      if(req.recheckPermission && !await req.recheckPermission())return res.status(403).end();
+      res.set({'Content-Type':'text/event-stream','Cache-Control':'no-store, no-transform','Connection':'keep-alive','X-Accel-Buffering':'no'});
       res.flushHeaders();res.write('retry: 3000\nevent: ready\ndata: {}\n\n');
-      const connection={id,key,res,state:initial,chain:Promise.resolve()};channels.set(res,connection);
-      const timer=setInterval(()=>{if(!res.write(': heartbeat\n\n'))res.destroy();},20000);timer.unref?.();
+      const connection={id,key,res,state:initial,authorize:req.recheckPermission,drafts:req.can?.("drafts")!==false};channels.set(res,connection);
+      const timer=setInterval(async()=>{try{if(connection.authorize&&!await connection.authorize()){res.end();return;}if(!res.write(': heartbeat\n\n'))res.destroy();}catch{res.end();}},20000);timer.unref?.();
       res.on('close',()=>{clearInterval(timer);channels.delete(res);});
     } catch {if(!res.headersSent)res.status(500).end();else res.end();}
   });
@@ -53,11 +56,16 @@ function installMemoSync(app, pool) {
         }
         for(const [id,connections] of groups){
           try{
-            const state=JSON.stringify(await snapshot(id));
+            const state=await snapshot(id);
+            const {drafts,...withoutDrafts}=state;
+            const serialized=JSON.stringify(state);
+            const restricted=JSON.stringify(withoutDrafts);
             for(const connection of connections){
-              if(!channels.has(connection.res)||state===connection.state)continue;
-              connection.state=state;
-              if(!connection.res.write('event: change\ndata: '+JSON.stringify({origin:source,players:JSON.parse(state).players,drafts:JSON.parse(state).drafts})+'\n\n'))connection.res.destroy();
+              const visible=connection.drafts ? serialized : restricted;
+              if(!channels.has(connection.res)||visible===connection.state)continue;
+              if(connection.authorize&&!await connection.authorize()){connection.res.end();continue;}
+              connection.state=visible;
+              if(!connection.res.write('event: change\ndata: '+JSON.stringify({origin:source,players:state.players,drafts:connection.drafts?drafts:undefined})+'\n\n'))connection.res.destroy();
             }
           }catch{for(const connection of connections)connection.res.end();}
         }

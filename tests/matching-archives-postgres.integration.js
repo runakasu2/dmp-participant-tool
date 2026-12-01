@@ -13,7 +13,7 @@ async function fixture(){
  const app={get:(p,h)=>routes.set('GET '+p,h),post:(p,h)=>routes.set('POST '+p,h),put:(p,h)=>routes.set('PUT '+p,h),use(){},listen(){}};
  vm.runInNewContext(fs.readFileSync(path.join(root,'server.js'),'utf8'),{require(n){if(n==='express')return Object.assign(()=>app,{json(){},static(){}});if(n==='pg')return{Pool:function(){return pool;}};return require(n);},__dirname:root,process:{env:{}},console:{log(){},error(){}},URL,TextDecoder,AbortSignal});
  async function call(method,url,body={},params={}){const res={code:200,set(){},status(c){this.code=c;return this;},json(b){this.body=b;}};await routes.get(method+' '+url)({body,params},res);return res;}
- const setup=await call('GET','/api/setup-db');assert.equal(setup.code,200,JSON.stringify(setup.body));
+ await require('./helpers/legacy-schema').installLegacySchema(db);
  await db.exec(fs.readFileSync(path.join(root,'migrations/013_matching_archives.sql'),'utf8'));
  await db.exec("INSERT INTO decks(name) VALUES ('A'),('B');INSERT INTO deck_formats(deck_id,format) SELECT id,'original' FROM decks;INSERT INTO players(dmp_id,handle_name) VALUES ('000123','　同名'),('456','同名');");
  const state={rows:[row(1,1),row(1,2,'789','987',42),row(2,1),row(2,2,'789','987',-1)],offline:false};

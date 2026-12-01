@@ -58,7 +58,8 @@ function installDraftRoutes(app,pool){
  await db.query('UPDATE deck_memo_table_drafts SET resolved=$2 WHERE id=$1',[draft.id,JSON.stringify(draft.resolved)]);
  }else throw fail('操作が不正です。');
  }
- await db.query('COMMIT');active=false;res.json({success:true,draft});
+ await req.auditMutation?.(db);
+    await db.query('COMMIT');active=false;res.json({success:true,draft});
  }catch(e){if(active)await db.query('ROLLBACK').catch(()=>{});res.status(e.status||500).json({success:false,error:e.status?e.message:'仮登録を保存できませんでした。'});}finally{db?.release();}
  });
 }

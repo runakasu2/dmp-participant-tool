@@ -59,7 +59,7 @@ function renderPlayerInsights(data) {
   async function loadRecords(page=1,force=false){if((saving&&!force)||!selected||selected.createGuest)return;const version=++historyVersion,owner=selected;historyStatus.textContent='記録を読み込み中…';
     const query=new URLSearchParams(owner.dmpId?{dmpId:owner.dmpId}:{guestId:owner.guestId});query.set('page',page);
     try{const response=await fetch('/api/rps/records?'+query,{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error||'記録を取得できませんでした。');if(version!==historyVersion||(saving&&!force))return;
-      historyPage=data.page;historyList.replaceChildren();for(const record of data.records){const row=document.createElement('article');row.className='rps-history-record';const summary=document.createElement('p');summary.textContent=`${new Date(record.created_at).toLocaleString('ja-JP')} ／ あいこ：${record.ties.length?record.ties.map(hand=>rpsHandLabels[hand]).join(' → '):'記録なし'} ／ 最終：${rpsHandLabels[record.hand]}`;const edit=document.createElement('button');edit.type='button';edit.textContent='編集';edit.addEventListener('click',()=>{if(saving)return;resetEditing();editing=record.id;hand.value=record.hand;for(const value of record.ties)addTie(value);document.getElementById('rps-editing').hidden=false;document.getElementById('rps-editing').textContent=`記録 #${record.id}を編集しています（${identityLabel(owner)}）`;document.getElementById('rps-edit-cancel').hidden=false;document.getElementById('rps-save').textContent='変更を保存';status.textContent='あいこの履歴と最終の手を変更できます。';form.scrollIntoView({block:'start'});});row.append(summary,edit);historyList.append(row);}
+      historyPage=data.page;historyList.replaceChildren();for(const record of data.records){const row=document.createElement('article');row.className='rps-history-record';const summary=document.createElement('p');summary.textContent=`${new Date(record.created_at).toLocaleString('ja-JP')} ／ あいこ：${record.ties.length?record.ties.map(hand=>rpsHandLabels[hand]).join(' → '):'記録なし'} ／ 最終：${rpsHandLabels[record.hand]}`;const edit=document.createElement('button');edit.type='button';edit.textContent='編集';edit.addEventListener('click',()=>{if(saving)return;resetEditing();editing=record.id;hand.value=record.hand;for(const value of record.ties)addTie(value);document.getElementById('rps-editing').hidden=false;document.getElementById('rps-editing').textContent=`記録 #${record.id}を編集しています（${identityLabel(owner)}）`;document.getElementById('rps-edit-cancel').hidden=false;document.getElementById('rps-save').textContent='変更を保存';status.textContent='あいこの履歴と最終の手を変更できます。';form.scrollIntoView({block:'start'});});edit.classList.add("auth-rps-edit");row.append(summary,edit);historyList.append(row);}
       historyStatus.textContent=data.total?`${data.total}件の記録`:'保存済みの記録はありません。';document.getElementById('rps-history-pages').hidden=!data.total;document.getElementById('rps-history-page').textContent=`${page} / ${Math.max(1,Math.ceil(data.total/data.pageSize))}ページ`;document.getElementById('rps-history-prev').disabled=page<=1;document.getElementById('rps-history-next').disabled=page*data.pageSize>=data.total;
     }catch(error){if(version===historyVersion)historyStatus.textContent=error.message;}
   }
@@ -80,9 +80,9 @@ function renderPlayerInsights(data) {
     candidates.replaceChildren();
     selectedLabel.dataset.selected = 'true';
     selectedLabel.textContent = `✓ 選択済み：${player.handleName} / ${identityLabel(player)}`;
-    status.textContent = '登録先を選択しました。じゃんけんの手を選んで登録してください。';
+    status.textContent = globalThis.dmpCan?.('rps',true)===false ? '記録を確認する相手を選択しました。' : '登録先を選択しました。じゃんけんの手を選んで登録してください。';
     view.hidden = Boolean(player.createGuest);
-    hand.focus();
+    if(globalThis.dmpCan?.('rps',true)!==false)hand.focus();
   }
   name.addEventListener('input', () => {
     resetEditing();clearHistory();document.getElementById('rps-history-load').disabled=true;
@@ -112,14 +112,14 @@ function renderPlayerInsights(data) {
       const create = document.createElement('button'); create.type = 'button';
       create.textContent = `「${query}」で新しい記録先を作成（DMP ID未登録）`;
       create.addEventListener('click', () => choose({handleName: query, createGuest: true}));
-      candidates.append(create);
+      if(window.dmpCan?.("rps",true)!==false)candidates.append(create);
       status.textContent = data.players.length ? '候補から相手を選んでください。同名でも別人の場合は新しい記録先を選べます。'
         : '候補がありません。名前を確認して新しい記録先を選んでください。';
     } catch (error) { if (version === searchVersion) status.textContent = error.message; }
   }
   search.addEventListener('click', searchPlayers);
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); searchPlayers(); } });
-  view.addEventListener('click', () => { if (selected) openPlayerDetail(selected.dmpId, selected.guestId); });
+  view.addEventListener('click', () => { if (selected) openPlayerDetail(selected.dmpId, selected.guestId,globalThis.dmpCan?.("players")===false); });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving || !form.reportValidity()) return;

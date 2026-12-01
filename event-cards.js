@@ -29,11 +29,11 @@ function createEventCard(event, controls, openDetail) {
   if(!players.length)best.appendChild(node('p','event-card-empty',event.result_count?'4位以内の順位データなし':'大会結果未取得'));
   for(const p of players){
     const row=node('div','event-card-result');row.appendChild(node('span','event-card-rank',p.rank+'位'));
-    const details=node('div','');details.appendChild(node('strong','',p.handleName||p.dmpId));details.appendChild(node('div','event-card-deck',p.deckName||'未登録'));
-    details.title=(p.handleName||p.dmpId)+' / '+(p.deckName||'未登録')+' / DMP ID：'+p.dmpId;
+    const details=node('div','');details.appendChild(node('strong','',p.handleName||p.dmpId));details.appendChild(node('div','event-card-deck auth-history',p.deckName||'未登録'));
+    details.title=(p.handleName||p.dmpId)+(globalThis.dmpCan?.('history')===false?'':' / '+(p.deckName||'未登録'))+' / DMP ID：'+p.dmpId;
     row.appendChild(details);best.appendChild(row);
   }
-  body.appendChild(best);
+  if(globalThis.dmpCan?.('results')!==false)body.appendChild(best);
   card.appendChild(body);
   card.appendChild(controls.cell(event,card));return card;
 }

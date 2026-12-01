@@ -130,11 +130,12 @@ test('PostgreSQL: migrate legacy data twice, memo first, match/import after resu
       require(name){if(name==='express')return express;if(name==='pg')return {Pool:function(){return pool;}};return require(name);},
       __dirname:path.join(__dirname,'..'),process:{env:{}},console:{log(){},error:console.error},URL,TextDecoder,fetch:fetchImpl,AbortSignal
     });
+    await db.exec(migration('016_checkin_predictions.sql'));
     const merged=await call('POST','/api/decks/:id/merge',{targetDeckId:1},{id:'2'});
     assert.equal(merged.code,200,JSON.stringify(merged.body));
     assert.equal((await db.query("SELECT deck_id FROM deck_memo_external_players WHERE participant_key='id:10' AND deck_id IS NOT NULL")).rows[0].deck_id,1);
     assert.equal((await read()).body.participants.find(p=>p.participantKey==='id:10').deckId,1);
-    assert.equal((await call('GET','/api/setup-db')).code,200);
+    await require('./helpers/legacy-schema').installLegacySchema(db);
     const noji=await call('POST','/api/deck-memo/matching',{url:'https://nojigikucs.com/?admin=hattics'});
     assert.equal(noji.code,200);assert.equal(noji.body.participants[0].name,'のじぎく選手');
     assert.equal((await call('PUT','/api/deck-memo',{url:'https://nojigikucs.com/?admin=hattics',memoEventId:noji.body.memoEventId,dmpId:'123',deckId:1})).code,200);

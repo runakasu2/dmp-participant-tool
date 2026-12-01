@@ -50,7 +50,7 @@
         参加表明者を取得
       </h2>
 
-      <p class="page-description">大会の参加者と過去のデッキを確認し、使用デッキを予想します。</p>
+      <p class="page-description">大会の参加者を確認します。</p>
       <div class="intake-grid">
       <div class="form-panel">
       <p class="eyebrow">大会データの取得</p>
@@ -66,7 +66,7 @@
           placeholder="https://www.dmp-ranking.com/event.asp?..."
         >
 
-        <button id="get-event">
+        <button id="get-event" class="auth-participants">
           参加者を取得
         </button>
 
@@ -78,20 +78,24 @@
 
 
       <p id="participant-load-status" role="status"></p>
+      <div class="auth-checkin">
       <label for="checkin-url">当日枠の取得（スガツール・のじぎく）</label>
       <div class="input-area">
         <input type="url" id="checkin-url" placeholder="外部マッチングサイトのURL">
         <button type="button" id="get-checkins">当日枠を取得・再取得</button>
       </div>
       <p id="checkin-load-status" role="status"></p>
+      </div>
+      <div class="auth-checkin">
       <label for="checkin-confirmed-only">参加者の表示・母数予想</label>
       <label><input type="checkbox" id="checkin-confirmed-only">参加確定者のみ（未選択：全参加者）</label>
       <p>「参加確定者のみ」はDMP参加表明者も含めて未確定・未確認者を除外します。DMP ID未確認の参加者は名前で照合せず、手動予想を保存できます。</p>
       <p id="checkin-confirmation-help">参加確定は受付済みで判定します（スガツール：isReception、のじぎく：paid）。エントリー確定・チェックインだけでは対象に含めず、受付前・状態未確認は除外します。</p>
-      <p id="checkin-counts" aria-live="polite"></p>
+      </div>
+      <p id="checkin-counts" class="auth-checkin" aria-live="polite"></p>
       </div>
 
-      <section id="event-info" class="event-facts">
+      <section id="event-info" class="event-facts auth-participants">
 
         <h2>
           大会情報
@@ -127,7 +131,7 @@
       </div>
 
 
-      <section id="prediction-summary">
+      <section id="prediction-summary" class="auth-prediction">
         <h2>予想デッキ母数</h2>
         <div id="prediction-summary-status" role="status">予想母数を表示するには参加者を取得してください。</div>
         <div class="deck-view-buttons" role="group" aria-label="予想母数の表示形式">
@@ -137,7 +141,7 @@
         <div id="prediction-summary-pie" class="deck-pie" hidden><p>表示できる母数データがありません</p></div>
         <div id="prediction-summary-table" class="table-scroll">
           <table>
-            <thead><tr><th>デッキ名</th><th>予想人数</th><th>割合（全参加者）</th></tr></thead>
+            <thead><tr><th>デッキ名</th><th class="auth-prediction">予想人数</th><th>割合（全参加者）</th></tr></thead>
             <tbody id="prediction-summary-list"><tr><td>不明</td><td>0人</td><td>0.0%</td></tr></tbody>
           </table>
         </div>
@@ -154,7 +158,7 @@
           表示・集計対象：0人（全参加者：0人）
         </p>
 
-        <p>対象大会より前の開催日が分かる履歴を表示します（日付不明・同日分は除外）。</p>
+        <p class="auth-history">対象大会より前の開催日が分かる履歴を表示します（日付不明・同日分は除外）。</p>
         <div class="table-scroll">
         <table>
 
@@ -163,8 +167,8 @@
             <tr>
               <th>ID</th>
               <th>ハンドルネーム</th>
-              <th>直近3回の使用デッキ</th>
-              <th>予想使用デッキ</th>
+              <th class="auth-history">直近3回の使用デッキ</th>
+              <th class="auth-prediction">予想使用デッキ</th>
             </tr>
 
           </thead>
@@ -256,7 +260,7 @@
       </div>
 
 
-      <section id="memo-import" hidden>
+      <section id="memo-import" class="auth-memoArchives auth-results auth-history-edit" hidden>
         <h2>デッキメモ反映</h2>
         <p id="memo-import-status" role="status"></p>
         <button id="memo-import-open">デッキメモを大会結果に反映</button>
@@ -274,9 +278,9 @@
 
       <section id="results">
 
-        <h2 id="result-kind">大会結果</h2>
+        <h2 id="result-kind" class="auth-results">大会結果</h2>
         <p id="result-source-warning" role="status"></p>
-        <section id="results-distribution" hidden>
+        <section id="results-distribution" class="auth-usage" hidden>
           <h3>デッキ分布</h3>
           <p id="results-distribution-count"></p>
           <details open><summary>分布一覧</summary><table><thead><tr><th>デッキ</th><th>人数</th><th>割合</th></tr></thead><tbody id="results-distribution-rows"></tbody></table></details>
@@ -295,11 +299,11 @@
           <thead>
 
             <tr>
-              <th>順位</th>
+              <th class="auth-results">順位</th>
               <th>ID</th>
               <th>ハンドルネーム</th>
-              <th>実際の使用デッキ</th>
-              <th>保存</th>
+              <th class="auth-history">実際の使用デッキ</th>
+              <th class="auth-history-edit">保存</th>
             </tr>
 
           </thead>
@@ -339,7 +343,7 @@
 
         </div>
 
-        <button id="reload-events" hidden>
+        <button id="reload-events" class="auth-events" hidden>
           更新
         </button>
 
@@ -360,9 +364,9 @@
       <p id="event-filter-error" role="status"></p>
       <details class="event-analysis-tools"><summary>期間の集計・表示について</summary>
       <p class="hint">母数・推移の集計は、大会名・期間・フォーマットの条件に一致するすべての大会が対象です。</p>
-        <button type="button" id="show-deck-period">期間母数を見る</button>
-        <button type="button" id="show-best-four" aria-controls="best-four-summary">ベスト4使用率を見る</button>
-        <button type="button" id="show-deck-trends">母数推移を見る</button>
+        <button type="button" id="show-deck-period" class="auth-usage">期間母数を見る</button>
+        <button type="button" id="show-best-four" class="auth-bestFour" aria-controls="best-four-summary">ベスト4使用率を見る</button>
+        <button type="button" id="show-deck-trends" class="auth-usage">母数推移を見る</button>
       <p class="hint">大会詳細・大会名から形式を判定できない大会は、フォーマット別一覧には表示されません。</p>
       </details>
       <section id="best-four-summary" hidden>
@@ -400,7 +404,7 @@
         <div id="deck-trend-chart" class="trend-scroll"></div>
         <p id="deck-trend-point" aria-live="polite"></p>
       </section>
-      <section id="events">
+      <section id="events" class="auth-events">
 
         <p id="event-count">
           保存大会数：0件
@@ -409,7 +413,7 @@
         <p id="event-selection-heading" hidden>削除する大会を選択してください。</p>
         <div id="event-list" class="event-grid"></div>
 
-        <div class="event-reset-area">
+        <div class="event-reset-area auth-admin">
           <button id="enter-event-delete" class="danger-button" disabled>大会を削除</button>
           <div id="event-delete-selection" hidden>
             <p>削除する大会を選択してください。</p>
@@ -460,7 +464,7 @@
       </div>
 
 
-      <section>
+      <section class="auth-usage">
 
         <h2>
           デッキ母数
@@ -496,12 +500,12 @@
 
       </section>
 
-      <section>
+      <section class="auth-results">
         <h2>大会結果</h2>
         <p id="event-results-status" role="status"></p>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>順位</th><th>DMP ID</th><th>ハンドルネーム</th><th>使用デッキ</th></tr></thead>
+            <thead><tr><th>順位</th><th>DMP ID</th><th>ハンドルネーム</th><th class="auth-history">使用デッキ</th></tr></thead>
             <tbody id="event-results-list"></tbody>
           </table>
         </div>
@@ -615,26 +619,26 @@
   </div>
 
 
-  <section class="player-insights">
+  <section class="player-insights auth-history">
     <h2>直近5回の使用デッキ</h2>
     <ul id="player-recent-decks" class="player-compact-list"></ul>
   </section>
-  <section class="player-insights">
+  <section class="player-insights auth-history">
     <h2>使用回数 TOP3</h2>
     <ol id="player-deck-summary" class="player-compact-list"></ol>
   </section>
-  <section class="player-insights">
+  <section class="player-insights auth-rps">
     <div class="rps-heading"><h2>じゃんけん傾向</h2><span id="player-rps-total"></span></div>
     <p id="player-rps-empty" hidden>じゃんけんデータなし</p>
     <div id="player-rps-stats" class="rps-stats"></div>
   </section>
-  <section class="rps-after-ties" aria-labelledby="player-rps-ties-title">
+  <section class="rps-after-ties auth-rps" aria-labelledby="player-rps-ties-title">
     <h2 id="player-rps-ties-title">あいこ後の予想</h2>
     <p class="hint">過去の出現頻度に基づく傾向です。次の手を確実に予測するものではありません。実際にその回まであいこが続いた記録だけを集計します。</p>
     <div id="player-rps-tie-predictions"></div>
   </section>
 
-  <section>
+  <section class="auth-history">
 
     <h2>
       大会履歴
@@ -652,7 +656,7 @@
           <tr>
             <th>開催日</th>
             <th>大会名</th>
-            <th>使用デッキ</th>
+            <th class="auth-history">使用デッキ</th>
           </tr>
         </thead>
 
@@ -674,13 +678,16 @@
     <p id="rps-player-hint" class="hint">同名の相手はDMP ID・記録先番号で区別して選んでください。</p>
     <div id="rps-candidates" class="rps-candidates" aria-label="プレイヤー候補"></div>
     <p id="rps-selected" role="status">プレイヤーを検索して選択してください。</p>
+    <div class="auth-rps-edit">
     <label for="rps-hand">最初に出した手 <span class="hint">必須</span></label>
     <select id="rps-hand" aria-describedby="rps-hand-hint" required><option value="">選択してください</option><option value="rock">👊 グー</option><option value="scissors">✌️ チョキ</option><option value="paper">🖐️ パー</option></select>
     <p id="rps-hand-hint" class="hint">じゃんけんの1回目に出した手を記録してください。あいこになった場合も、最初に出した手を選択してください。</p>
     <fieldset class="rps-tie-editor"><legend>あいこの記録（任意）</legend><p class="hint">あいこの手を順番に追加してください。</p><div id="rps-ties"></div><button id="rps-tie-add" type="button">＋ あいこを追加</button></fieldset>
     <p id="rps-editing" role="status" hidden></p>
     <button id="rps-edit-cancel" type="button" hidden>編集をやめる</button>
-    <div class="rps-actions"><button id="rps-save" type="submit">記録する</button><button id="rps-view-player" type="button" hidden>この相手の傾向を見る</button></div>
+    <button id="rps-save" type="submit">記録する</button>
+    </div>
+    <div class="rps-actions"><button id="rps-view-player" type="button" hidden>この相手の傾向を見る</button></div>
     <p id="rps-status" role="status"></p>
   </form>
   <section><h2>記録の確認・編集</h2><button id="rps-history-load" type="button" disabled>選択した相手の記録を表示</button><p id="rps-history-status" role="status"></p><div id="rps-history-list"></div><div id="rps-history-pages" hidden><button id="rps-history-prev" type="button">前へ</button><span id="rps-history-page"></span><button id="rps-history-next" type="button">次へ</button></div></section>
@@ -712,7 +719,7 @@
 
   <!-- 正式デッキ名追加 -->
 
-  <details id="deck-add-panel">
+  <details id="deck-add-panel" class="auth-decks-edit">
     <summary>＋ デッキを追加</summary>
 
     <div class="input-area">
@@ -752,13 +759,13 @@
 </div>
 
     <div id="page-deck-memo" class="page" style="display: none;">
-      <div class="memo-sync-toolbar"><button id="memo-manual-refresh" type="button" disabled>メモを更新</button><span id="memo-sync-status" role="status"></span></div>
       <h2>デッキメモ</h2>
-      <label for="memo-author">メモ記入者</label>
-      <input id="memo-author" type="text" autocomplete="nickname" placeholder="ハンドルネーム">
-      <section id="memo-own" hidden><h3>あなたの卓番</h3><div id="memo-own-choice"></div><p id="memo-own-status" role="status"></p><div class="table-scroll"><table class="memo-live-table"><thead><tr id="memo-own-head"></tr></thead><tbody id="memo-own-list"></tbody></table></div></section>
-      <p>大会中に確認した使用デッキのメモです。確定した大会履歴には反映しません。</p>
-      <div class="form-panel">
+      <div class="memo-sync-toolbar auth-matching"><button id="memo-manual-refresh" type="button" disabled>メモを更新</button><span id="memo-sync-status" role="status"></span></div>
+      <label for="memo-author" class="auth-matching">メモ記入者</label>
+      <input id="memo-author" class="auth-matching" type="text" autocomplete="nickname" placeholder="ハンドルネーム">
+      <section id="memo-own" class="auth-matching" hidden><h3>あなたの卓番</h3><div id="memo-own-choice"></div><p id="memo-own-status" role="status"></p><div class="table-scroll"><table class="memo-live-table"><thead><tr id="memo-own-head"></tr></thead><tbody id="memo-own-list"></tbody></table></div></section>
+      <p class="auth-matching">大会中に確認した使用デッキのメモです。確定した大会履歴には反映しません。</p>
+      <div class="form-panel auth-matching">
       <p class="eyebrow">ライブデッキメモ</p>
       <label for="memo-url">マッチングサイトURL（のじぎく / スガツール / TCGマイスター）</label>
       <div class="input-area">
@@ -770,15 +777,15 @@
         <button id="memo-refresh">大会情報・最新対戦表を取得</button>
       </div>
       </div>
-      <p class="hint">デッキの選択変更で保存します。「未選択」に戻すとメモを解除します。同じDMP大会の入力中メモは次回取得にも引き継ぎます。</p>
-      <p id="memo-status" role="status">マッチングサイトURLを入力してください。</p>
+      <p class="hint auth-matching-edit">デッキの選択変更で保存します。同じDMP大会の入力中メモは次回取得にも引き継ぎます。</p>
+      <p id="memo-status" class="auth-matching" role="status">マッチングサイトURLを入力してください。</p>
       <p id="memo-event-info"></p>
       <p id="memo-summary"></p>
       <div class="matching-tools">
         <label for="memo-round">表示ラウンド</label><select id="memo-round" disabled><option>最新ラウンド</option></select>
-        <button id="matching-save" disabled>全ラウンドの対戦表を保存・更新</button>
+        <button id="matching-save" class="auth-matchingArchives-edit auth-matching-edit" disabled>全ラウンドの対戦表を保存・更新</button>
       </div>
-      <details id="matching-tcg-settings" hidden>
+      <details id="matching-tcg-settings" class="auth-matchingArchives-edit auth-matching-edit" hidden>
         <summary>TCG予選の大会条件（確認できた項目のみ設定）</summary>
         <label for="matching-tcg-rounds">予選の総回戦数</label>
         <input id="matching-tcg-rounds" type="number" min="1" max="32" placeholder="未確認：公開済み予選回戦のみ取得">
@@ -787,23 +794,23 @@
         <p class="hint">未設定なら得点を補完せず、0/0は未判定。総回戦数が未確認の場合、最後に公開された回戦を最終回戦と推測しません。決勝トーナメントは取得対象外です。</p>
       </details>
       <p id="matching-status" role="status"></p>
-      <button id="memo-provisional-apply" disabled>保存済みメモを大会結果へ仮反映</button>
+      <button id="memo-provisional-apply" class="auth-memoArchives-edit auth-results-edit auth-matching" disabled>保存済みメモを大会結果へ仮反映</button>
       <p id="memo-provisional-status" role="status"></p>
-      <p class="hint">仮反映にはDMP大会URL（ShopID・EventID・Seq）の確定が必要です。入力中のメモは保存済みメモへ保存してから仮反映し、順位・公式履歴は変更しません。</p>
-      <button id="memo-archive-save" disabled>この大会のデッキメモを保存</button>
+      <p class="hint auth-memoArchives-edit auth-results-edit auth-matching">仮反映にはDMP大会URL（ShopID・EventID・Seq）の確定が必要です。入力中のメモは保存済みメモへ保存してから仮反映し、順位・公式履歴は変更しません。</p>
+      <button id="memo-archive-save" class="auth-memoArchives-edit auth-matching" disabled>この大会のデッキメモを保存</button>
       <p id="memo-archive-save-status" role="status"></p>
-      <p class="hint">大会として保存すると、外部サイトのリセット後も下の一覧から確認できます。再保存時は取得済みの全参加者を更新し、後のラウンドにいない選手も保持します。</p>
+      <p class="hint auth-memoArchives-edit auth-matching">大会として保存すると、外部サイトのリセット後も下の一覧から確認できます。再保存時は取得済みの全参加者を更新し、後のラウンドにいない選手も保持します。</p>
       <div class="table-scroll">
         <table class="memo-live-table">
           <thead><tr id="memo-table-head"><th>卓</th><th>ハンドルネーム</th><th>使用デッキ</th></tr></thead>
           <tbody id="memo-list"></tbody>
         </table>
       </div>
-      <section class="saved-archives-section">
+      <section class="saved-archives-section auth-matchingArchives">
         <h2>保存済み対戦表</h2>
         <p class="hint">元サイトのデータ消去後も参照できます。削除するのは対戦表のみです。</p>
         <button id="matching-reload" type="button">対戦表一覧を更新</button>
-        <button id="matching-delete-open" type="button">保存済み対戦表を削除</button>
+        <button id="matching-delete-open" class="auth-admin" type="button">保存済み対戦表を削除</button>
         <div id="matching-archive-list"></div>
         <dialog id="matching-delete-dialog" aria-labelledby="matching-delete-title">
           <h2 id="matching-delete-title">保存済み対戦表を削除</h2>
@@ -819,17 +826,17 @@
           <button id="matching-delete-cancel" type="button">キャンセル</button>
         </dialog>
       </section>
-      <section class="saved-archives-section">
+      <section class="saved-archives-section auth-memoArchives">
         <h2>保存済みデッキメモ</h2>
         <button id="memo-archives-reload">一覧を更新</button>
         <p id="memo-archives-status" role="status"></p>
         <div id="memo-archives-list"></div>
       </section>
-      <section id="memo-archive-detail" hidden>
+      <section id="memo-archive-detail" class="auth-memoArchives" hidden>
         <h2 id="memo-archive-title"></h2>
         <p id="memo-archive-info" role="status"></p>
-        <button id="memo-archive-provisional">この保存済みメモを大会結果へ仮反映</button>
-        <button id="memo-archive-reset" class="danger-button" disabled>この大会のメモをリセット</button>
+        <button id="memo-archive-provisional" class="auth-memoArchives auth-results-edit">この保存済みメモを大会結果へ仮反映</button>
+        <button id="memo-archive-reset" class="danger-button auth-admin" disabled>この大会のメモをリセット</button>
         <div class="table-scroll"><table>
           <thead><tr id="memo-archive-head"><th>DMP ID</th><th>保存時のハンドルネーム</th><th>使用デッキ</th></tr></thead>
           <tbody id="memo-archive-players"></tbody>
@@ -886,8 +893,9 @@
   </main>
 
 
+  <!-- account-bootstrap -->
   <script src="prediction-summary.js"></script>
-  <script src="checkin-participants.js"></script>
+  <script src="checkin-ui-data.js"></script>
   <script src="deck-select.js"></script>
   <script src="event-reset-ui.js"></script>
   <script src="card-art.js"></script>

@@ -5,6 +5,18 @@ function resultEventKey(input) {
   if(values.some(v=>!v))throw Error('大会URLにはShopID・EventID・Seqが必要です。');
   return {shopId:values[0],eventId:values[1],seq:values[2]};
 }
+async function fetchHistoryView(input) {
+  const {shopId,eventId,seq}=resultEventKey(input);
+  const response=await fetch('/api/deck-history?'+new URLSearchParams({shopId,eventId,seq}));
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error || '使用デッキを取得できませんでした。');
+  const found=new Map();
+  for(const row of data.decks) {
+    if(!found.has(row.dmp_id))found.set(row.dmp_id,{id:row.dmp_id,name:row.handle_name,deckName:row.deck_name});
+  }
+  const eventDate=data.decks[0]?.event_date?.slice(0,10) || null;
+  return {participants:[...found.values()],count:found.size,shopId,eventId,held:seq,eventDate,year:eventDate?.slice(0,4)||''};
+}
 async function fetchResultsView(input) {
   const key=resultEventKey(input);
   let official,officialError;

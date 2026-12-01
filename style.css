@@ -894,3 +894,79 @@ table.compact-player-table { display: block !important; width: 100% !important; 
  #page-deck-memo .memo-live-table:has(th:nth-child(4)) th:nth-last-child(2) { width:22%; }
  #page-deck-memo .memo-live-table th:nth-last-child(2) { width:28%; }
 }
+
+/* Account and permission controls */
+.auth-pending body, .auth-hidden, .auth-rps-detail .auth-history,
+.auth-no-participants .auth-participants, .auth-no-checkin .auth-checkin,
+.auth-no-prediction .auth-prediction, .auth-no-edit-prediction .auth-prediction-edit,
+.auth-no-history .auth-history, .auth-no-edit-history .auth-history-edit,
+.auth-no-results .auth-results, .auth-no-edit-results .auth-results-edit,
+.auth-no-events .auth-events, .auth-no-usage .auth-usage, .auth-no-bestFour .auth-bestFour,
+.auth-no-rps .auth-rps, .auth-no-edit-rps .auth-rps-edit,
+.auth-no-edit-decks .auth-decks-edit, .auth-no-admin .auth-admin,
+.auth-no-matching .auth-matching, .auth-no-edit-matching .auth-matching-edit,
+.auth-no-matchingArchives .auth-matchingArchives, .auth-no-edit-matchingArchives .auth-matchingArchives-edit,
+.auth-no-memoArchives .auth-memoArchives, .auth-no-edit-memoArchives .auth-memoArchives-edit { display: none !important; }
+
+.auth-shell { display: block; min-height: 100dvh; }
+.auth-container { width: min(100% - 2rem, 68rem); margin: 2rem auto; }
+.auth-container .brand { margin-bottom: 1.5rem; }
+.auth-container .brand h1 { color: var(--text); font-size: clamp(1rem, 4vw, 1.5rem); }
+.auth-form { display: grid; gap: .75rem; max-width: 48rem; margin-block: 1rem; }
+.auth-form > label { display: grid; gap: .3rem; }
+.auth-form input:not([type=checkbox]), .auth-form select { width: 100%; min-width: 0; }
+.auth-form > button { justify-self: start; }
+.auth-form fieldset { min-width: 0; }
+.auth-permission-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .5rem; padding: .4rem 0; }
+.auth-permission-row label { display: flex; align-items: center; gap: .2rem; white-space: nowrap; }
+.auth-filters { grid-template-columns: repeat(auto-fit,minmax(10rem,1fr)); align-items: end; }
+.auth-list { margin-block: 1.5rem; }
+.auth-record { padding: .75rem 0; border-bottom: 1px solid #a4acb6; overflow-wrap: anywhere; }
+.auth-record pre { white-space: pre-wrap; }
+.auth-record button, .auth-list > button, .auth-form fieldset > button, .auth-shell dialog button { margin: .25rem; }
+.auth-account-menu { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .5rem; }
+.auth-account-menu a { color: inherit; }
+.auth-shell dialog { width: min(90%, 32rem); }
+.auth-shell dialog input { width: 100%; }
+@media(max-width:720px) {
+  .workspace-bar:has(.auth-account-menu) { display: flex; flex-wrap: wrap; }
+  .auth-account-menu { width: 100%; justify-content: start; }
+  .auth-permission-row { grid-template-columns: minmax(0,1fr) auto auto; font-size: .875rem; }
+}
+
+.auth-no-more .menu-extra { display: none !important; }
+
+.auth-login { display:grid; place-items:center; }
+.auth-login .auth-container { max-width:27rem; padding:clamp(1rem,4vw,2rem); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); }
+.auth-login .brand h1 {
+  font-size: clamp(.75rem, 3.8vw, 1.25rem);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.auth-login .auth-form { gap:.5rem; }
+.auth-login .auth-form > button[type="submit"] {
+  width:100%; background:var(--accent); border-color:var(--accent); color:#fff;
+}
+.auth-login .auth-form > button[type="submit"]:hover:not(:disabled),
+.auth-login .auth-form > button[type="submit"]:active:not(:disabled) { background:var(--accent-hover); }
+.auth-password-control { display:block; position:relative; }
+.auth-password-control input { padding-inline-end:3.25rem; }
+.auth-password-toggle { position:absolute; inset-inline-end:2px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:44px; height:40px; padding:0; background:transparent; color:var(--text); border:0; }
+.auth-password-toggle:hover { background:var(--surface-muted); color:var(--text); }
+.auth-password-toggle svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.75; }
+.auth-password-toggle[aria-pressed=false] .auth-eye-slash { display:none; }
+.auth-shell [hidden] { display:none !important; }
+.auth-record { padding:.45rem 0; }
+.auth-record h3, .auth-record p { margin:.25rem 0; }
+.auth-record p:empty, .auth-form p:empty { display:none; }
+.auth-audit-table { width:100%; table-layout:fixed; }
+.auth-audit-table td { vertical-align:top; overflow-wrap:anywhere; }
+.auth-audit-table pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:720px) {
+  .auth-audit-table, .auth-audit-table tbody, .auth-audit-table tr { display:block; }
+  .auth-audit-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .auth-audit-table tbody tr { padding:.35rem 0; border-bottom:1px solid var(--border); }
+  .auth-audit-table td { display:grid; grid-template-columns:5rem minmax(0,1fr); gap:.4rem; padding:.15rem .25rem; border:0; }
+  .auth-audit-table td::before { content:attr(data-label); color:var(--muted); }
+  .auth-audit-table td details { grid-column:2; }
+}

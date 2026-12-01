@@ -22,6 +22,13 @@ function buildBestFourSummary(events, filters={}) {
     decks:[...decks.values()].map(deck=>({...deck,percentage:knownPlacements?deck.count/knownPlacements*100:0}))
       .sort((a,b)=>b.count-a.count||a.deckName.localeCompare(b.deckName,'ja')||String(a.deckId).localeCompare(String(b.deckId)))};
 }
+async function loadAuthorizedBestFour(filters) {
+  const query=new URLSearchParams(Object.entries(filters).filter(([key,value])=>value&&key!=='eventIds'));
+  const response=await fetch('/api/best-four?'+query);
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error);
+  return data;
+}
 function createBestFourControls(readContext){
   const panel=document.getElementById('best-four-summary'),status=document.getElementById('best-four-status'),body=document.getElementById('best-four-rows');
   let version=0;
@@ -33,7 +40,8 @@ function createBestFourControls(readContext){
       // Yield so loading state can paint. Cancellation keeps old filters from overwriting new ones.
       await new Promise(resolve=>setTimeout(resolve,0));
       if(request!==version)return;
-      const data=buildBestFourSummary(events,filters);
+      const data=typeof window!=='undefined' && window.dmpCan ? await loadAuthorizedBestFour(filters) : buildBestFourSummary(events,filters);
+      if(request!==version)return;
       status.textContent=`${DECK_FORMAT_LABELS[data.format]} ／ ${data.startDate||'開始指定なし'} ～ ${data.endDate||'終了指定なし'}`+
         (data.eventName?` ／ 大会名：${data.eventName}`:'')+'\n'+
         `対象大会：${data.totalEvents} ／ 結果取得済み：${data.includedEvents} ／ 結果未取得：${data.missingEvents}\n`+

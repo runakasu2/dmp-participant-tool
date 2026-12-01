@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = "0.0.0.0";
 
 // 外部データは全件検証してからDBへ保存する。
-async function saveEventResults(eventInfo, participants) {
+async function saveEventResults(eventInfo, participants, req) {
   const seen = new Set();
   const rows = participants.map(participant => {
     const id = String(participant.id ?? "").trim();
@@ -56,6 +56,7 @@ async function saveEventResults(eventInfo, participants) {
       SELECT $1,player_id,rank,rank_raw FROM unnest($2::int[],$3::int[],$4::text[]) AS r(player_id,rank,rank_raw)
       ON CONFLICT (event_record_id, player_id) DO UPDATE SET rank=EXCLUDED.rank,rank_raw=EXCLUDED.rank_raw,updated_at=CURRENT_TIMESTAMP
     `,[event.rows[0].id,rows.map(row=>ids.get(row.id)),rows.map(row=>row.rank),rows.map(row=>row.raw)]);
+    await req?.auditMutation?.(client);
     await client.query("COMMIT");
     active = false;
   } catch (error) {
@@ -69,9 +70,17 @@ async function saveEventResults(eventInfo, participants) {
   }
 }
 
-app.use(express.json());
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL ? {rejectUnauthorized: true} : undefined
+});
+
+
+// Existing isolated handler fixtures evaluate this file without a CommonJS module.
+const cleanupAuth = typeof module !== 'undefined' ? require('./auth').installAuth(app,pool,express) : null;
+if (!cleanupAuth) app.use(express.json());
 require(require("node:path").join(__dirname, "memo-sync.js")).installMemoSync(app, {query:(...args)=>pool.query(...args)});
-app.use(express.static(__dirname));
+
 
 app.get("/api/event-results", async (req, res) => {
   const { shopId, eventId, seq } = req.query;
@@ -100,7 +109,7 @@ app.get("/api/event-results", async (req, res) => {
     const first = result.rows[0];
     const participants = result.rows.filter(row => row.dmp_id != null).map(row => ({
       id: row.dmp_id, name: row.handle_name, rank: row.rank,
-      rankRaw: row.rank_raw, deckName: row.deck_name
+      rankRaw: row.rank_raw, deckName: req.can?.("history") === false ? null : row.deck_name
     }));
     res.json({success: true, event: {
       shopId: first.shop_id, eventId: first.event_id, seq: first.seq,
@@ -111,14 +120,6 @@ app.get("/api/event-results", async (req, res) => {
     res.status(500).json({success: false, error: "保存済み大会結果を取得できませんでした。"});
   }
 });
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL
-    ? { rejectUnauthorized: false }
-    : false
-});
-
 
 // ========================================
 // 大会詳細URLを解析
@@ -521,258 +522,6 @@ async function fetchResultParticipants({
 // DB接続テスト
 // ========================================
 
-app.get(
-  "/api/db-test",
-  async (req, res) => {
-    try {
-      const result =
-        await pool.query(
-          "SELECT NOW()"
-        );
-
-      res.json({
-        success: true,
-
-        message:
-          "データベースに接続できました。",
-
-        time:
-          result.rows[0].now
-      });
-
-    } catch (error) {
-      console.error(
-        "DB接続エラー:",
-        error
-      );
-
-      res.status(500).json({
-        success: false,
-
-        error:
-          "データベースに接続できませんでした。",
-
-        detail:
-          error.message
-      });
-    }
-  }
-);
-
-
-// ========================================
-// DBテーブル作成
-// ========================================
-
-app.get(
-  "/api/setup-db",
-  async (req, res) => {
-    try {
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS players (
-          id SERIAL PRIMARY KEY,
-
-          dmp_id VARCHAR(50)
-            NOT NULL
-            UNIQUE,
-
-          handle_name VARCHAR(100)
-            NOT NULL,
-
-          created_at TIMESTAMP
-            DEFAULT CURRENT_TIMESTAMP,
-
-          updated_at TIMESTAMP
-            DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-// ========================================
-// 大会情報テーブル
-// ShopID + EventID + Seq で大会を識別
-// ========================================
-
-await pool.query(`
-  CREATE TABLE IF NOT EXISTS events (
-    id SERIAL PRIMARY KEY,
-
-    shop_id VARCHAR(100)
-      NOT NULL,
-
-    event_id VARCHAR(100)
-      NOT NULL,
-
-    seq VARCHAR(100)
-      NOT NULL,
-
-    event_date DATE,
-
-    event_name VARCHAR(255),
-
-    participant_count INTEGER
-      DEFAULT 0,
-
-    created_at TIMESTAMP
-      DEFAULT CURRENT_TIMESTAMP,
-
-    updated_at TIMESTAMP
-      DEFAULT CURRENT_TIMESTAMP,
-
-    UNIQUE (
-      shop_id,
-      event_id,
-      seq
-    )
-  );
-`);
-
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS deck_history (
-          id SERIAL PRIMARY KEY,
-
-          player_id INTEGER
-            NOT NULL
-            REFERENCES players(id)
-            ON DELETE CASCADE,
-
-          event_id VARCHAR(100)
-            NOT NULL,
-
-          event_date DATE,
-
-          deck_name VARCHAR(100)
-            NOT NULL,
-
-          created_at TIMESTAMP
-            DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-      // 既存のdeck_historyに
-// ShopIDとSeqを追加
-await pool.query(`
-  ALTER TABLE deck_history
-  ADD COLUMN IF NOT EXISTS shop_id VARCHAR(100);
-`);
-
-await pool.query(`
-  ALTER TABLE deck_history
-  ADD COLUMN IF NOT EXISTS seq VARCHAR(100);
-`);
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/001_event_results.sql"), "utf8"
-      ));
-
-      // ========================================
-// デッキマスターテーブル
-// ========================================
-
-await pool.query(`
-  CREATE TABLE IF NOT EXISTS decks (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) UNIQUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-
-
-// ========================================
-// デッキ別名テーブル
-// ========================================
-
-await pool.query(`
-  CREATE TABLE IF NOT EXISTS deck_aliases (
-    id SERIAL PRIMARY KEY,
-    deck_id INTEGER NOT NULL
-      REFERENCES decks(id)
-      ON DELETE CASCADE,
-    alias VARCHAR(100) UNIQUE NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/002_event_deck_predictions.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/003_deck_memos.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/004_deck_memo_archives.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/005_tcg_meister_memos.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/006_event_images.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/007_deck_images.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/008_event_formats.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/009_explicit_event_format.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/010_deck_formats.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/011_rock_paper_scissors.sql"), "utf8"
-      ));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/012_provisional_event_results.sql"), "utf8"));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/013_matching_archives.sql"), "utf8"));
-
-      await pool.query(require("node:fs").readFileSync(
-        require("node:path").join(__dirname, "migrations/014_rps_ties.sql"), "utf8"));
-      await pool.query(require("node:fs").readFileSync(require("node:path").join(__dirname,"migrations/015_table_deck_drafts.sql"),"utf8"));
-
-      await pool.query(require('node:fs').readFileSync(require('node:path').join(__dirname,'migrations/016_checkin_predictions.sql'),'utf8'));
-
-      res.json({
-        success: true,
-
-        message:
-          "DBテーブルを作成しました。"
-      });
-
-    } catch (error) {
-      console.error(
-        "DBテーブル作成エラー:",
-        error
-      );
-
-      res.status(500).json({
-        success: false,
-
-        error:
-          "DBテーブルを作成できませんでした。",
-
-        detail:
-          error.message
-      });
-    }
-  }
-);
-
-
 // ========================================
 // プレイヤー登録
 // ========================================
@@ -950,6 +699,7 @@ app.put("/api/event-deck-prediction", async (req, res) => {
         `, [event.rows[0].id, player.rows[0].id, deckId]);
       }
     }
+    await req?.auditMutation?.(client);
     await client.query("COMMIT");
     active = false;
     res.json({success: true, hasManualPrediction: mode === "manual",
@@ -1007,13 +757,16 @@ async function fetchRecentDecks(dmpIds, {shopId, eventId, seq, eventDate, format
   return histories;
 }
 
-async function enrichPredictionParticipants(participants, {shopId,eventId,seq}) {
+async function enrichPredictionParticipants(participants, {shopId,eventId,seq}, req) {
+      const predict = req?.can ? req.can('prediction') : true;
+      const showHistory = req?.can ? req.can('history') : true;
       // 同一IDをまとめ、参加者を一括保存する。
       const players = new Map();
       for (const participant of participants) {
         if (participant.id && participant.name) players.set(String(participant.id), participant.name);
       }
-      if (players.size) {
+      if (players.size && (req?.can ? req.can("players",true) : true)) {
+        if (req) req.authImplicitWrite = true;
         await pool.query(`
           INSERT INTO players (dmp_id, handle_name)
           SELECT * FROM unnest($1::text[], $2::text[])
@@ -1041,7 +794,7 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}) 
           }
           catch (error) { if (!eventDate) throw error; }
           participantEventFormat = ["original","advance","2block"].includes(participantEventFormat) ? participantEventFormat : null;
-          if (participants.length) histories = await fetchRecentDecks(participants.map(p => String(p.id)), {shopId, eventId, seq, eventDate, format:participantEventFormat});
+          if ((predict || showHistory) && participants.length) histories = await fetchRecentDecks(participants.map(p => String(p.id)), {shopId, eventId, seq, eventDate, format:participantEventFormat});
         } catch (error) {
           console.error("直近デッキ履歴取得エラー:", error);
           recentDecksStatus = "unavailable";
@@ -1049,7 +802,7 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}) 
         }
       }
 
-      const predictionData = await loadPredictionData(shopId, eventId, seq);
+      const predictionData = predict ? await loadPredictionData(shopId, eventId, seq) : {decks:[],manual:new Map()};
 
       return {
         success: true,
@@ -1057,15 +810,15 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}) 
         count:
           participants.length,
 
-        decks: predictionData.decks,
+        decks: predictionData.decks.map(({usage_count,...deck}) => deck),
         format: participantEventFormat,
         recentDecksStatus,
         recentDecksMessage,
         participants: participants.map(participant => ({
           ...participant,
-          recentDecks: histories.get(String(participant.id)) || [],
-          prediction: predictDeck(histories.get(String(participant.id)) || [],
-            predictionData.manual.get(String(participant.id)), recentDecksStatus !== "ok")
+          recentDecks: showHistory ? histories.get(String(participant.id)) || [] : [],
+          ...(predict ? {prediction:predictDeck(histories.get(String(participant.id)) || [],
+            predictionData.manual.get(String(participant.id)), recentDecksStatus !== "ok")} : {})
         }))
       };
 }
@@ -1076,13 +829,14 @@ app.post('/api/checkin-participants', async (req,res)=>{
  try {
   const external=await require(require('node:path').join(__dirname,'checkin-participants.js')).fetchCheckins(sourceUrl,globalThis.fetch);
   const known=external.participants.filter(p=>p.id!==null);
-  const enriched=await enrichPredictionParticipants(known,{shopId,eventId,seq});
+  const enriched=await enrichPredictionParticipants(known,{shopId,eventId,seq},req);
   const byId=new Map(enriched.participants.map(p=>[p.id,p]));
-  const saved=await pool.query('SELECT external_key,deck_id,d.name AS deck_name FROM checkin_predictions c LEFT JOIN decks d ON d.id=c.deck_id WHERE shop_id=$1 AND event_id=$2 AND seq=$3',[shopId,eventId,seq]);
+  const saved=req.can?.("prediction") === false ? {rows:[]} : await pool.query('SELECT external_key,deck_id,d.name AS deck_name FROM checkin_predictions c LEFT JOIN decks d ON d.id=c.deck_id WHERE shop_id=$1 AND event_id=$2 AND seq=$3',[shopId,eventId,seq]);
   const manual=new Map(saved.rows.map(r=>[r.external_key,r]));
   res.json({...enriched,...external,participants:external.participants.map(p=>{
    if(p.id!==null)return byId.get(p.id);
    const m=manual.get(p.externalKey);
+   if (req.can?.("prediction") === false) return {...p,recentDecks:[]};
    return {...p,recentDecks:[],prediction:predictDeck([],m?{manual_deck_id:m.deck_id,deck_name:m.deck_name}:null)};
   })});
  }catch(error){console.error('チェックイン取得エラー:',error);res.status(error.status||502).json({success:false,error:error.message});}
@@ -1131,7 +885,7 @@ app.post(
 
       const participants = await fetchEventParticipants({shopId, eventId, seq}, globalThis.fetch);
 
-      res.json(await enrichPredictionParticipants(participants, {shopId,eventId,seq}));
+      res.json(await enrichPredictionParticipants(participants, {shopId,eventId,seq},req));
 
     } catch (error) {
       console.error(
@@ -1333,7 +1087,7 @@ app.post(
           eventInfo
         );
 
-      await saveEventResults(eventInfo, participants);
+      if (req.can?.("results",true) !== false) await saveEventResults(eventInfo, participants, req);
       eventInfo.format = await savedEventFormat(eventInfo.shopId,eventInfo.eventId,eventInfo.held);
 
       // --------------------------
@@ -1567,6 +1321,7 @@ app.post("/api/deck-history", async (req, res) => {
     const deckHistory = await historyStore.saveDeckHistory(client, {
       playerId:player.rows[0].id, shopId, eventId, seq, eventDate, deckName:normalizedDeckName
     });
+    await req?.auditMutation?.(client);
     await client.query("COMMIT");
     res.json({success:true,normalizedDeckName,deckHistory});
   } catch (error) {
@@ -1595,7 +1350,8 @@ app.get(
           result.rows.length,
 
         events:
-          result.rows
+          req.can?.('results') === false ? result.rows.map(({best_four,result_count,...event}) => event) :
+          req.can?.('history') === false ? result.rows.map(event => ({...event,best_four:event.best_four.map(({deckName,deckId,deckImageUrl,...player}) => player)})) : result.rows
       });
 
     } catch (error) {
@@ -1620,6 +1376,17 @@ app.get(
     }
   }
 );
+
+app.get('/api/best-four', async (req,res) => {
+  const {filteredEventCatalog} = require('./event-catalog');
+  const {buildBestFourSummary} = require('./best-four-ui');
+  const {parseEventFilters,filterEventsByName} = require('./event-filters');
+  const catalog = filteredEventCatalog(req.query);
+  const filters = parseEventFilters(req.query);
+  const {rows} = await pool.query(catalog.sql,catalog.params);
+  const events = filterEventsByName(rows,String(req.query.eventName || '').slice(0,255));
+  res.json(buildBestFourSummary(events,filters));
+});
 
 // ========================================
 // 大会ごとのデッキ母数・使用者を取得
@@ -1791,7 +1558,7 @@ app.get(
 
 
       // Opt-in: existing API callers still receive only DMP players.
-      const players = req.query.includeRpsGuests === '1'
+      const players = req.query.includeRpsGuests === '1' && req.can?.('rps') !== false
         ? result.rows.concat(await searchGuests(pool, query)) : result.rows;
       res.json({success: true, count: players.length, players});
 
@@ -1884,9 +1651,9 @@ app.get(
       // --------------------------
 
       const [historyResult,rpsSummary,rpsTiePredictions] = await Promise.all([
-        pool.query(playerHistorySql,[player.id]),
-        loadRpsSummary(pool,{playerId:player.id}),
-        loadTiePredictions(pool,{playerId:player.id})
+        req.can?.("history") === false || req.query.rpsOnly==='1' ? {rows:[]} : pool.query(playerHistorySql,[player.id]),
+        req.can?.("rps") === false ? null : loadRpsSummary(pool,{playerId:player.id}),
+        req.can?.("rps") === false ? null : loadTiePredictions(pool,{playerId:player.id})
       ]);
 
       const history =
@@ -1977,11 +1744,16 @@ app.get(
     try {
       const format = req.query?.format;
       if (format != null && !['original','advance','2block'].includes(format)) return res.status(400).json({success:false,error:'フォーマットが不正です。'});
-      const result = await getDeckCatalog(pool, req.query?.sort === "usage", format);
+      const full = req.can?.("decks") !== false;
+      const usage = req.can?.("usage") !== false;
+      const aliasesAllowed = full || req.can?.("winrate") || req.can?.("history") || req.can?.("prediction");
+      const result = await getDeckCatalog(pool, usage && req.query?.sort === "usage", format);
 
       res.json({
         success: true,
-        decks: result.rows
+        decks: result.rows.map(({usage_count,aliases,...deck}) => ({
+          ...deck, ...(aliasesAllowed ? {aliases} : {}), ...(usage ? {usage_count} : {})
+        }))
       });
 
     } catch (error) {
@@ -2080,6 +1852,7 @@ app.put('/api/decks/:id/formats', async (req,res)=>{
     if(!deck.rows.length){await client.query('ROLLBACK');return res.status(404).json({success:false,error:'デッキが見つかりません。'});}
     await client.query('DELETE FROM deck_formats WHERE deck_id=$1',[id]);
     await client.query('INSERT INTO deck_formats(deck_id,format) SELECT $1,unnest($2::text[])',[id,[...new Set(formats)]]);
+    await req.auditMutation?.(client);
     await client.query('COMMIT');res.json({success:true,formats:[...new Set(formats)]});
   } catch(error){if(client)await client.query('ROLLBACK');console.error('デッキ所属更新エラー:',error);res.status(500).json({success:false,error:'対応フォーマットを保存できませんでした。'});}
   finally{client?.release();}
@@ -2209,6 +1982,7 @@ app.put("/api/decks/:id", async (req,res)=>{
     const result=await client.query('UPDATE decks SET name=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 RETURNING id,name',[name,deckId]);
     stage='history';
     await client.query('UPDATE deck_history SET deck_name=$1 WHERE LOWER(deck_name)=LOWER($2)',[name,oldName]);
+    await req.auditMutation?.(client);
     stage='commit';await client.query('COMMIT');active=false;
     res.json({success:true,oldName,deck:result.rows[0]});
   }catch(error){
@@ -2299,6 +2073,7 @@ app.post("/api/decks/:id/merge", async (req, res) => {
       SELECT $2,format FROM deck_formats WHERE deck_id=$1 ON CONFLICT DO NOTHING`,[sourceId,targetId]);
     await client.query('UPDATE checkin_predictions SET deck_id=$1 WHERE deck_id=$2',[targetId,sourceId]);
     await client.query("DELETE FROM decks WHERE id = $1", [sourceId]);
+    await req?.auditMutation?.(client);
     await client.query("COMMIT");
     inTransaction = false;
     res.json({
@@ -2352,12 +2127,22 @@ require(require("node:path").join(__dirname,"matching-archives.js")).installMatc
 
 require(require("node:path").join(__dirname,"winrate-analysis.js")).installWinrateRoutes(app,pool);
 
-app.listen(
-  PORT,
-  HOST,
-  () => {
-    console.log(
-      `サーバー起動: http://localhost:${PORT}`
-    );
+if (typeof module !== 'undefined') app.use(require('./auth').authError);
+async function startServer() {
+  if (process.env.NODE_ENV==='production' || process.env.RENDER==='true') {
+    if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required in production');
+    const admins = await pool.query("SELECT 1 FROM auth_accounts WHERE role='admin' AND active LIMIT 1");
+    if (!admins.rowCount) throw Error('Run the auth migration and bootstrap an administrator before starting.');
   }
-);
+  app.listen(PORT,HOST,()=>console.log(`サーバー起動: http://localhost:${PORT}`));
+  void cleanupAuth?.();
+}
+if (typeof module !== 'undefined' && require.main === module) {
+  startServer().catch(async error=>{
+    console.error('Startup failed:',error.code || error.message);
+    await pool.end();
+    process.exitCode=1;
+  });
+}
+
+if (typeof module !== 'undefined') module.exports = {app,pool};
