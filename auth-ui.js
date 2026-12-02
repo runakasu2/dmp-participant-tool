@@ -189,6 +189,7 @@
     group.append(element('legend','機能別権限'));
     const choices = new Map();
     for (const [key,[label,editable]] of Object.entries(state.features)) {
+      if (key==='checkin') continue;
       const row = element('div',null,{className:'auth-permission-row'});
       row.append(element('span',label));
       const view = field(row,'閲覧・利用','','checkbox',{checked:Object.hasOwn(initial,key)});
@@ -214,8 +215,11 @@
     role.addEventListener('change',sync);
     sync();
     form.append(group);
-    return () => Object.fromEntries([...choices].filter(([,item])=>item.view.checked)
-      .map(([key,{edit}])=>[key,edit?.checked?'edit':'view']));
+    return () => ({
+      ...(Object.hasOwn(initial,'checkin')?{checkin:initial.checkin}:{}),
+      ...Object.fromEntries([...choices].filter(([,item])=>item.view.checked)
+        .map(([key,{edit}])=>[key,edit?.checked?'edit':'view']))
+    });
   }
 
   function roleSelector(form,value='user') {
@@ -232,6 +236,7 @@
   }
 
   const auditNames = {
+    'walkIn.save':'当日枠予想の保存', 'walkIn.confirm':'当日枠予想の確定', 'walkIn.verify':'大会結果の完全性確認',
     login:'ログイン', 'password.change':'パスワード変更', 'account.create':'アカウント発行',
     'account.permissions':'権限変更', 'account.suspend':'停止', 'account.resume':'再開',
     'account.password-reset':'仮パスワード再発行', 'data.delete':'データ削除',
@@ -398,13 +403,15 @@
   }
 
   const pages = {
-    participants:['participants','prediction','checkin'], results:['results','history'], events:['events','usage','bestFour'],
+    participants:['participants','prediction','walkIn'], results:['results','history'], events:['events','usage','bestFour'],
     'deck-memo':['matching','memoArchives','matchingArchives'], winrate:['winrate'],
     players:['players'], rps:['rps'], decks:['decks']
   };
 
   function workspace() {
     const body=document.body;
+    body.classList.add('auth-live');
+    document.dispatchEvent(new Event('dmp-workspace-ready'));
     for (const [key] of Object.entries(state.features)) {
       body.classList.toggle('auth-no-'+key,!can(key));
       body.classList.toggle('auth-no-edit-'+key,!can(key,true));
@@ -424,8 +431,8 @@
       body.classList.add('auth-no-more');
     }
     $('memo-author').value=state.account.handle_name;
-    if (!can('participants') && (can('prediction') || can('checkin'))) {
-      const label=can('prediction')?'母数予測':'チェックイン';
+    if (!can('participants') && (can('prediction') || can('walkIn'))) {
+      const label=can('prediction')?'母数予測':'当日枠予想';
       $('menu-participants').querySelector('span').textContent=label;
       $('page-participants').querySelector('h2').textContent=label;
       $('current-page-label').textContent=label;

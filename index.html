@@ -78,7 +78,7 @@
 
 
       <p id="participant-load-status" role="status"></p>
-      <div class="auth-checkin">
+      <div class="auth-checkin walk-legacy-checkin">
       <label for="checkin-url">当日枠の取得（スガツール・のじぎく）</label>
       <div class="input-area">
         <input type="url" id="checkin-url" placeholder="外部マッチングサイトのURL">
@@ -86,13 +86,13 @@
       </div>
       <p id="checkin-load-status" role="status"></p>
       </div>
-      <div class="auth-checkin">
+      <div class="auth-checkin walk-legacy-checkin">
       <label for="checkin-confirmed-only">参加者の表示・母数予想</label>
       <label><input type="checkbox" id="checkin-confirmed-only">参加確定者のみ（未選択：全参加者）</label>
       <p>「参加確定者のみ」はDMP参加表明者も含めて未確定・未確認者を除外します。DMP ID未確認の参加者は名前で照合せず、手動予想を保存できます。</p>
       <p id="checkin-confirmation-help">参加確定は受付済みで判定します（スガツール：isReception、のじぎく：paid）。エントリー確定・チェックインだけでは対象に含めず、受付前・状態未確認は除外します。</p>
       </div>
-      <p id="checkin-counts" class="auth-checkin" aria-live="polite"></p>
+      <p id="checkin-counts" class="auth-checkin walk-legacy-checkin" aria-live="polite"></p>
       </div>
 
       <section id="event-info" class="event-facts auth-participants">
@@ -131,6 +131,60 @@
       </div>
 
 
+      <section id="walk-in-panel" class="form-panel auth-walkIn" hidden>
+        <h2>当日枠予想</h2>
+        <form id="walk-in-open" class="walk-form">
+          <label id="walk-in-manual-year" hidden>開催年<input name="year" type="number" min="1900" max="9999" inputmode="numeric" disabled></label>
+          <button type="submit">保存済み予想を表示</button>
+        </form>
+        <p id="walk-in-status" role="status"></p>
+        <div id="walk-in-content" hidden>
+          <h3 id="walk-in-event"></h3>
+          <p id="walk-in-event-key" class="walk-meta"></p>
+          <p id="walk-in-roster-status" class="walk-meta"></p>
+          <p id="walk-in-warning" class="walk-warning" role="status" hidden></p>
+          <div id="walk-in-mode" class="deck-view-buttons walk-modes" role="group" aria-label="表示モード">
+            <button type="button" value="registered" aria-pressed="true">参加表明のみ</button>
+            <button type="button" value="combined" aria-pressed="false">当日枠込み</button>
+            <button type="button" value="walk" aria-pressed="false">当日枠のみ</button>
+          </div>
+          <dl id="walk-in-counts" class="walk-metrics"></dl>
+          <form id="walk-in-filters" class="walk-form">
+            <label>抽出範囲
+              <select name="scope"><option value="all">全CS</option><option value="shop">同一開催店舗</option><option value="series" disabled>同一大会シリーズ（識別子なし）</option></select>
+            </label>
+            <label>集計期間
+              <select name="period"><option value="4">過去4週間</option><option value="8">過去8週間</option><option value="12">過去12週間</option><option value="custom">任意期間</option></select>
+            </label>
+            <label data-walk-custom hidden>開始日<input name="startDate" type="date"></label>
+            <label data-walk-custom hidden>終了日<input name="endDate" type="date"></label>
+            <label>HN・DMP ID<input name="search" type="search" maxlength="100"></label>
+            <button type="submit">候補を表示</button>
+          </form>
+          <div class="walk-actions">
+            <button id="walk-in-save" class="auth-walkIn-edit" type="button">選択を保存</button>
+            <button id="walk-in-confirm" class="auth-walkIn-edit" type="button">予想を確定する</button>
+          </div>
+          <details id="walk-in-selection"><summary id="walk-in-selected-count">選択済み 0人</summary>
+            <ul id="walk-in-selected" class="walk-list"></ul>
+          </details>
+          <p id="walk-in-candidate-status" role="status"></p>
+          <div class="walk-candidate-scroll" tabindex="0" role="region" aria-label="候補者一覧">
+            <table class="walk-candidate-table">
+              <thead><tr><th scope="col" class="auth-walkIn-edit">選択</th><th scope="col">HN</th><th scope="col">DMP ID</th><th scope="col">参加回数</th><th scope="col">参加週数</th><th scope="col">最終参加日</th><th scope="col">最新デッキ</th></tr></thead>
+              <tbody id="walk-in-candidates"></tbody>
+            </table>
+          </div>
+          <div id="walk-in-pages" class="walk-pages" hidden><button id="walk-in-prev" type="button">前へ</button><button id="walk-in-next" type="button">次へ</button></div>
+          <section id="walk-in-verification" aria-label="予想の検証">
+            <h3>予想の検証</h3>
+            <p id="walk-in-verification-status"></p>
+            <div id="walk-in-verification-lists"></div>
+            <button id="walk-in-verify-result" type="button" hidden>全員分の結果が揃っていることを確認する</button>
+          </section>
+        </div>
+      </section>
+
       <section id="prediction-summary" class="auth-prediction">
         <h2>予想デッキ母数</h2>
         <div id="prediction-summary-status" role="status">予想母数を表示するには参加者を取得してください。</div>
@@ -149,7 +203,7 @@
 
       <section id="participants">
 
-        <h2>
+        <h2 id="participant-list-title">
           参加表明者
         </h2>
 
@@ -908,6 +962,7 @@
   <script src="best-four-ui.js"></script>
   <script src="provisional-results-ui.js"></script>
   <script src="script.js"></script>
+  <script src="walk-in-ui.js"></script>
   <script src="saved-list-pager.js"></script>
   <script src="table-deck-drafts-ui.js"></script>
   <script src="deck-memo-ui.js"></script>

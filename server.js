@@ -4,6 +4,7 @@ const {extractEventFormat}=require(require('node:path').join(__dirname,'event-fo
 const {fetchEventParticipants} = require(require('node:path').join(__dirname, 'dmp-participants.js'));
 const {getDeckCatalog} = require(require("node:path").join(__dirname, "deck-catalog.js"));
 const express = require("express");
+const walkIn = require(require('node:path').join(__dirname, 'walk-in-store.js'));
 const { Pool } = require("pg");
 
 const app = express();
@@ -11,7 +12,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = "0.0.0.0";
 
 // 外部データは全件検証してからDBへ保存する。
-async function saveEventResults(eventInfo, participants, req) {
+async function saveEventResults(eventInfo, participants, req, observation) {
   const seen = new Set();
   const rows = participants.map(participant => {
     const id = String(participant.id ?? "").trim();
@@ -34,6 +35,7 @@ async function saveEventResults(eventInfo, participants, req) {
   try {
     await client.query("BEGIN");
     active = true;
+    if(observation) await walkIn.recordResult(client,observation.key,observation.at,participants,'incomplete');
     // UPSERTで大会行をロックし、同じ大会の保存を直列化する。
     const event = await client.query(`
       INSERT INTO events (shop_id, event_id, seq, event_date, event_name, participant_count, format)
@@ -778,6 +780,8 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}, 
       let recentDecksMessage = null;
       let histories = new Map();
       let participantEventFormat = null;
+      let verifiedEventDate = null;
+      let verifiedEventName = null;
       {
         try {
           const dateResult = await pool.query(`
@@ -790,6 +794,8 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}, 
             const detail = await fetchEventDetail("https://www.dmp-ranking.com/event.asp?" +
               new URLSearchParams({ShopID: shopId, EventID: eventId, Seq: seq}));
             eventDate = detail.eventDate;
+            verifiedEventDate = detail.eventDate;
+            verifiedEventName = detail.eventName;
             participantEventFormat = detail.format || participantEventFormat;
           }
           catch (error) { if (!eventDate) throw error; }
@@ -812,6 +818,8 @@ async function enrichPredictionParticipants(participants, {shopId,eventId,seq}, 
 
         decks: predictionData.decks.map(({usage_count,...deck}) => deck),
         format: participantEventFormat,
+        eventDate: verifiedEventDate,
+        eventName: verifiedEventName,
         recentDecksStatus,
         recentDecksMessage,
         participants: participants.map(participant => ({
@@ -860,6 +868,7 @@ app.put('/api/checkin-prediction',async(req,res)=>{
 app.post(
   "/api/participants",
   async (req, res) => {
+    let rosterKey, rosterRevision;
     try {
 
       const {
@@ -883,11 +892,22 @@ app.post(
           });
       }
 
+      if(req.auth) {
+        rosterKey=walkIn.triple({shopId,eventId,seq});
+        rosterRevision=await walkIn.beginRoster(pool,rosterKey);
+      }
       const participants = await fetchEventParticipants({shopId, eventId, seq}, globalThis.fetch);
 
-      res.json(await enrichPredictionParticipants(participants, {shopId,eventId,seq},req));
+      const data=await enrichPredictionParticipants(participants,{shopId,eventId,seq},req);
+      if(rosterRevision) {
+        const usable=/^[1-9]\d{3}-\d{2}-\d{2}$/.test(data.eventDate||'') && walkIn.rosterIsUsable(participants);
+        await walkIn.finishRoster(pool,rosterKey,rosterRevision,usable?data:null);
+      }
+      res.json(data);
 
     } catch (error) {
+      if(rosterRevision) await walkIn.finishRoster(pool,rosterKey,rosterRevision,null).catch(()=>{});
+      if(error.status===400)return res.status(400).json({success:false,error:error.message});
       console.error(
         "参加者取得エラー:",
         error
@@ -1041,6 +1061,7 @@ app.post(
 app.post(
   "/api/event-result-from-detail",
   async (req, res) => {
+    let observation, lookupKey;
     try {
 
       const {
@@ -1062,6 +1083,7 @@ app.post(
       // 大会詳細取得
       // --------------------------
 
+      if(req.auth && req.can("results",true)) lookupKey=walkIn.triple(parseEventDetailUrl(detailUrl));
       const eventInfo =
         await fetchEventDetail(
           detailUrl
@@ -1082,12 +1104,24 @@ app.post(
       // 大会結果取得
       // --------------------------
 
+      if(lookupKey) {
+        const time=await pool.query('SELECT clock_timestamp()::text AS at');
+        observation={key:walkIn.eventKey({...eventInfo,seq:eventInfo.held}),at:time.rows[0].at};
+        await require('./auth-store').transaction(pool,db=>walkIn.recordResult(db,observation.key,observation.at,[],'pending'));
+      }
       const participants =
         await fetchResultParticipants(
           eventInfo
         );
 
-      if (req.can?.("results",true) !== false) await saveEventResults(eventInfo, participants, req);
+      if (req.can?.("results",true) !== false) {
+        if(observation&&!participants.length) {
+          await require('./auth-store').transaction(pool,db=>walkIn.recordResult(db,observation.key,observation.at,[],'incomplete'));
+        } else await saveEventResults(eventInfo,participants,req,observation);
+      }
+      if(req.auth && req.can("results",true)===false && participants.length) {
+        await walkIn.markResultSeen(pool,{...eventInfo,seq:eventInfo.held},participants);
+      }
       eventInfo.format = await savedEventFormat(eventInfo.shopId,eventInfo.eventId,eventInfo.held);
 
       // --------------------------
@@ -1107,6 +1141,11 @@ app.post(
       });
 
     } catch (error) {
+      if(observation) {
+        await require('./auth-store').transaction(pool,db=>walkIn.recordResult(db,observation.key,observation.at,[],'failed')).catch(()=>{});
+      } else if(lookupKey) {
+        await walkIn.failResultLookup(pool,lookupKey).catch(()=>{});
+      }
       console.error(
         "大会結果一括取得エラー:",
         error
@@ -1165,6 +1204,10 @@ app.post(
           eventId,
           held
         });
+
+      if(req.auth && participants.length) {
+        await walkIn.markResultSeen(pool,{year,shopId,eventId,seq:held},participants);
+      }
 
       res.json({
         success: true,
@@ -2127,7 +2170,10 @@ require(require("node:path").join(__dirname,"matching-archives.js")).installMatc
 
 require(require("node:path").join(__dirname,"winrate-analysis.js")).installWinrateRoutes(app,pool);
 
-if (typeof module !== 'undefined') app.use(require('./auth').authError);
+if (typeof module !== 'undefined') {
+  walkIn.installWalkInRoutes(app,pool,{predictDeck,getDeckCatalog,fetchEventDetail});
+  app.use(require('./auth').authError);
+}
 async function startServer() {
   if (process.env.NODE_ENV==='production' || process.env.RENDER==='true') {
     if (!process.env.DATABASE_URL) throw Error('DATABASE_URL is required in production');

@@ -1,6 +1,7 @@
 const features = {
   participants: ['参加表明者取得'],
   prediction: ['母数予測', true],
+  walkIn: ['当日枠予想', true],
   checkin: ['チェックイン連携'],
   results: ['大会結果取得・登録', true],
   history: ['使用デッキ記録', true],
@@ -25,6 +26,10 @@ function add(method, paths, feature, access = 'view', operation, options = {}) {
   }
 }
 add('POST', 'participants', {any:['participants','prediction']});
+add('GET', 'walk-in walk-in/candidates walk-in/event', 'walkIn');
+add('PUT', 'walk-in', 'walkIn', 'edit', 'walkIn.save');
+add('POST', 'walk-in/confirm', 'walkIn', 'edit', 'walkIn.confirm');
+add('POST', 'walk-in/verify-result', 'walkIn', 'view', 'walkIn.verify', {requires:['results']});
 add('POST', 'checkin-participants', 'checkin');
 add('PUT', 'event-deck-prediction', 'prediction', 'edit', 'prediction.save', {deletes: body => body?.mode==='auto'});
 add('PUT', 'checkin-prediction', 'prediction', 'edit', 'prediction.save', {requires:['checkin'],deletes:body=>body?.mode==='auto'});

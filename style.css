@@ -970,3 +970,54 @@ table.compact-player-table { display: block !important; width: 100% !important; 
   .auth-audit-table td::before { content:attr(data-label); color:var(--muted); }
   .auth-audit-table td details { grid-column:2; }
 }
+
+.auth-live .walk-legacy-checkin,
+.auth-no-walkIn .auth-walkIn,
+.auth-no-edit-walkIn .auth-walkIn-edit { display:none !important; }
+#walk-in-panel { margin-block:1rem; }
+#walk-in-panel [hidden] { display:none !important; }
+.walk-form,.walk-actions { display:flex; align-items:flex-end; flex-wrap:wrap; gap:.65rem; margin-block:.65rem; }
+.walk-form label { flex:1 1 9rem; }
+.walk-form button { min-height:44px; }
+.walk-list { list-style:none; margin:.5rem 0; padding:0; }
+.walk-list li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .8rem; padding:.4rem 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.walk-list label { display:flex; gap:.45rem; align-items:center; min-height:44px; }
+.walk-list label input { margin:0; }
+#walk-in-save,#walk-in-confirm { background:var(--accent); color:#fff; border-color:var(--accent); }
+#walk-in-save:hover:not(:disabled),#walk-in-confirm:hover:not(:disabled) { background:var(--accent-hover); }
+
+.walk-meta { color:var(--muted); margin:.35rem 0; overflow-wrap:anywhere; }
+.walk-warning { border-inline-start:3px solid var(--accent); padding:.4rem .65rem; margin:.6rem 0; }
+.walk-modes { flex-wrap:wrap; margin:.75rem 0; }
+.walk-modes button { min-height:44px; }
+.walk-modes button[aria-pressed="true"] { background:var(--accent); color:white; border-color:var(--accent); font-weight:700; }
+.walk-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.5rem; margin:.65rem 0; }
+.walk-metrics > div { border:1px solid var(--border); border-radius:.45rem; padding:.55rem .7rem; }
+.walk-metrics dd { margin:0; font-weight:700; font-size:1.2rem; }
+.walk-actions { position:sticky; top:0; z-index:2; background:var(--surface, white); padding:.3rem 0; }
+.walk-candidate-scroll { max-height:30rem; overflow:auto; border:1px solid var(--border); border-radius:.4rem; }
+.walk-candidate-table { width:100%; min-width:0; }
+.walk-candidate-table th,.walk-candidate-table td { padding:.35rem .45rem; overflow-wrap:anywhere; }
+.walk-candidate-table th { position:sticky; top:0; z-index:1; }
+.walk-candidate-choice label { display:grid; place-items:center; min-height:32px; min-width:32px; cursor:pointer; }
+.walk-candidate-choice input { margin:0; }
+.walk-pages { display:flex; gap:.5rem; margin:.5rem 0; }
+#walk-in-selection,#walk-in-verification details { margin:.65rem 0; }
+#walk-in-verification summary,#walk-in-selection summary { cursor:pointer; overflow-wrap:anywhere; }
+#walk-in-verification-status[data-status="provisional"],
+#walk-in-verification-status[data-status="complete"] { border-inline-start:3px solid; padding:.4rem .65rem; font-weight:700; }
+#walk-in-verification-status[data-status="provisional"] { color:#805400; background:#fff7e2; }
+#walk-in-verification-status[data-status="complete"] { color:#17613d; background:#edf8f1; }
+.walk-badge { display:inline-block; font-size:.75rem; padding:0 .35rem; border:1px solid var(--border); border-radius:.4rem; }
+.walk-badge-predicted { border-color:var(--accent); color:var(--accent); font-weight:700; }
+
+@media (max-width:620px) {
+  .walk-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .walk-candidate-table,.walk-candidate-table tbody { display:block; }
+  .walk-candidate-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .walk-candidate-table tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:.4rem; border-bottom:1px solid var(--border); }
+  .walk-candidate-table td { border:0; padding:.15rem .25rem; text-align:left; }
+  .walk-candidate-table td[data-label]::before { content:attr(data-label); display:block; font-size:.72rem; color:var(--muted); }
+  .walk-candidate-table .walk-candidate-choice { grid-row:1 / span 2; grid-column:1; }
+  .walk-candidate-choice label { min-height:44px; justify-content:start; }
+}

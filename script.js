@@ -5,11 +5,28 @@ let dmpPredictionParticipants = [];
 let checkinSnapshots = new Map();
 let participantGeneration = 0;
 function currentPredictionTargets(){
+  const preview=globalThis.walkInDisplay;
+  if(preview){
+    const e=preview.state.registered||[];
+    const w=preview.state.walk.map(p=>({...p,walkIn:true,readOnlyPrediction:true}));
+    const current=participantEvent&&String(participantEvent.year)===String(preview.key.year)&&
+      ['shopId','eventId','seq'].every(field=>participantEvent[field]===preview.key[field]);
+    const byId=new Map(current?dmpPredictionParticipants.map(p=>[String(p.id).trim().replace(/^0+/,''),p]):[]);
+    const rows=e.map(p=>byId.get(p.id)||{...p,readOnlyPrediction:true});
+    return preview.mode==='walk'?w:preview.mode==='combined'?[...rows,...w]:rows;
+  }
   return predictionTargets(predictionParticipants, document.getElementById('checkin-confirmed-only')?.checked || false);
 }
 function renderCheckinCounts(){
  const targets=currentPredictionTargets();
  const count=document.getElementById('participant-count');
+ if(globalThis.walkInDisplay){
+   const {state}=globalThis.walkInDisplay;
+   const registered=state.registered?.length;
+   if(count)count.textContent=(registered==null?'':'参加表明 '+registered+'人 ／ ')+
+     '有効な予想当日枠 '+state.walk.length+'人 ／ '+(registered==null?'':'合計 '+(registered+state.walk.length)+'人 ／ ')+'表示・集計 '+targets.length+'人';
+   return;
+ }
  if(count)count.textContent=`表示・集計対象：${targets.length}人（全参加者：${predictionParticipants.length}人）`;
  const node=document.getElementById('checkin-counts');
  if(node)node.textContent=`DMP参加表明者：${dmpPredictionParticipants.length}人 ／ 当日枠：${predictionParticipants.filter(p=>p.dayOf).length}人 ／ 参加確定者：${predictionParticipants.filter(p=>p.confirmed===true).length}人 ／ 参加未確定・未確認者：${predictionParticipants.filter(p=>p.confirmed!==true).length}人 ／ 母数予想対象：${currentPredictionTargets().length}人`;
@@ -19,9 +36,10 @@ function renderCheckinCounts(){
 function renderPredictionSummary() {
   renderCheckinCounts();
   if (globalThis.dmpCan?.('prediction')===false) return;
-  const summary = buildPredictionSummary(currentPredictionTargets(), predictionDecks);
+  const visibleDecks=globalThis.walkInDisplay?.state.decks||predictionDecks;
+  const summary = buildPredictionSummary(currentPredictionTargets(), visibleDecks);
   renderDeckPieChart(document.getElementById('prediction-summary-pie'),
-    summary.decks.map(deck=>deck.unknown?{...deck,deckName:'予想不明'}:{...deck,image_url:predictionDecks.find(master=>master.name===deck.deckName)?.image_url}),{total:summary.participantCount});
+    summary.decks.map(deck=>deck.unknown?{...deck,deckName:'予想不明'}:{...deck,image_url:visibleDecks.find(master=>master.name===deck.deckName)?.image_url}),{total:summary.participantCount});
   const status = document.getElementById("prediction-summary-status");
   const list = document.getElementById("prediction-summary-list");
   list.replaceChildren();
@@ -88,6 +106,7 @@ function createPredictionCell(participant, decks, event, onPredictionChanged = (
         source: data.hasManualPrediction ? "manual" : prediction.autoDeckName ? "auto" : "unknown"};
       participant.prediction = prediction;
       onPredictionChanged();
+      globalThis.walkInPrediction?.reload();
       render();
       status.textContent = mode === "auto" ? "自動予想に戻しました。" : "保存しました。";
     } catch (error) {
@@ -100,7 +119,7 @@ function createPredictionCell(participant, decks, event, onPredictionChanged = (
   save.addEventListener("click", () => update("manual"));
   reset.addEventListener("click", () => update("auto"));
   cell.append(label);
-  if (globalThis.dmpCan?.('prediction',true) !== false) {
+  if (!participant.readOnlyPrediction && globalThis.dmpCan?.('prediction',true) !== false) {
     reset.className='auth-admin';
     cell.append(select, save, reset, status);
   }
@@ -405,63 +424,11 @@ button.addEventListener(
       }
 
 
+      if(globalThis.walkInPrediction?.prepare({shopId,eventId,seq})===false)return;
       const loadGeneration=++participantGeneration;
       button.disabled = true;
       button.textContent = "参加者取得中…";
       document.getElementById("participant-load-status").textContent = "参加者を取得しています…";
-
-      // --------------------------
-      // 情報表示
-      // --------------------------
-
-      document.getElementById(
-        "shop-id"
-      ).textContent =
-        shopId;
-
-      document.getElementById(
-        "event-id"
-      ).textContent =
-        eventId;
-
-      document.getElementById(
-        "seq"
-      ).textContent =
-        seq;
-
-
-      // --------------------------
-      // 参加者ページURL生成
-      // --------------------------
-
-      const participantUrl =
-        "https://www.dmp-ranking.com/Deckbuild/Event/EventParticipantsList" +
-        "?shop=" +
-        encodeURIComponent(
-          shopId
-        ) +
-        "&event=" +
-        encodeURIComponent(
-          eventId
-        ) +
-        "&held=" +
-        encodeURIComponent(
-          seq
-        ) +
-        "&official=false";
-
-
-      const link =
-        document.getElementById(
-          "participant-url"
-        );
-
-      link.href =
-        participantUrl;
-
-      link.textContent =
-        participantUrl;
-
 
       // --------------------------
       // 参加者取得
@@ -509,6 +476,15 @@ button.addEventListener(
 
 
       if(loadGeneration!==participantGeneration)return;
+      if(document.getElementById('event-url').value.trim()!==input){
+        document.getElementById('participant-load-status').textContent='大会URLが変更されました。表示する大会を再取得してください。';
+        return;
+      }
+      const year=data.eventDate?Number(data.eventDate.slice(0,4)):null;
+      if(year&&globalThis.walkInPrediction?.prepare({year,shopId,eventId,seq})===false){
+        document.getElementById("participant-load-status").textContent = "表示中の大会を維持しました。";
+        return;
+      }
 
       // --------------------------
       // 参加者一覧表示
@@ -526,7 +502,12 @@ button.addEventListener(
 
       document.getElementById("participant-format").textContent = "大会フォーマット：" + (DECK_FORMAT_LABELS[data.format] || "不明");
       participantGeneration++;
-      participantEvent={shopId,eventId,seq,format:data.format};
+      participantEvent={shopId,eventId,seq,format:data.format,year:data.eventDate?.slice(0,4)};
+      if(globalThis.dmpCan?.('walkIn') && year){
+        globalThis.walkInPrediction?.attach({year,shopId,eventId,seq,eventName:data.eventName,verified:true});
+      } else if(globalThis.dmpCan?.('walkIn')) {
+        void globalThis.walkInPrediction?.openSaved({shopId,eventId,seq});
+      }
       dmpPredictionParticipants=[...new Map(data.participants.map(p=>[String(p.id),{...p,id:String(p.id),dayOf:false}])).values()];
       checkinSnapshots.clear();
       predictionParticipants = dmpPredictionParticipants;
@@ -538,6 +519,7 @@ button.addEventListener(
 
       document.getElementById("participant-load-status").textContent = "参加者を取得しました。" + (data.recentDecksMessage || '');
     } catch (error) {
+      globalThis.walkInPrediction?.reload();
       document.getElementById("participant-load-status").textContent = "取得に失敗しました。" + error.message;
 
       console.error(
@@ -570,9 +552,11 @@ const resetButton =
 resetButton.addEventListener(
   "click",
   () => {
+    if(globalThis.walkInPrediction?.allowDiscard()===false)return;
     document.getElementById("participant-load-status").textContent = "";
     participantGeneration++;
     participantEvent=null;
+    globalThis.walkInPrediction?.clear();
     dmpPredictionParticipants=[];
     checkinSnapshots.clear();
     document.getElementById('checkin-load-status').textContent='';
@@ -680,6 +664,7 @@ resultButton.addEventListener(
 
       const historyOnly=globalThis.dmpCan?.('results')===false;
       const data = historyOnly ? await fetchHistoryView(input) : await fetchResultsView(input);
+      globalThis.walkInPrediction?.reload();
 
       document.getElementById("result-event-name").textContent = data.eventName || "大会名未取得";
       document.getElementById("result-event-date").textContent = data.eventDate || "開催日未取得";
@@ -3145,10 +3130,28 @@ deckNameInput.addEventListener(
 
 if(new URLSearchParams(location.search).has("format")||new URLSearchParams(location.search).has("startDate")||new URLSearchParams(location.search).has("endDate"))menuEvents.click();
 
+globalThis.renderWalkInMode = view=>{
+ globalThis.walkInDisplay=view;
+ const format=view?view.state.format:participantEvent?.format;
+ document.getElementById('participant-format').textContent='大会フォーマット：'+(DECK_FORMAT_LABELS[format]||'不明');
+ renderParticipantRows();
+ renderPredictionSummary();
+};
 function renderParticipantRows() {
- const data={decks:predictionDecks,format:participantEvent?.format};
- if(!participantEvent)return;
- const {shopId,eventId,seq}=participantEvent;
+ const preview=globalThis.walkInDisplay;
+ const title=document.getElementById('participant-list-title');
+ if(title)title.textContent=preview&&preview.mode!=='registered'?'予想参加者一覧':'参加表明者';
+ const event=preview?.key||participantEvent;
+ const data={decks:preview?.state.decks||predictionDecks,format:preview?preview.state.format:participantEvent?.format};
+ if(!event){document.getElementById('participant-list').replaceChildren();return;}
+ const {shopId,eventId,seq}=event;
+ for(const [id,value] of [['shop-id',shopId],['event-id',eventId],['seq',seq]]){
+   document.getElementById(id).textContent=value;
+ }
+ const link=document.getElementById('participant-url');
+ link.href='https://www.dmp-ranking.com/Deckbuild/Event/EventParticipantsList?'+
+   new URLSearchParams({shop:shopId,event:eventId,held:seq,official:'false'});
+ link.textContent=link.href;
  const list=document.getElementById('participant-list');
  const displayedParticipants=predictionParticipants;
  list.replaceChildren();
@@ -3215,7 +3218,9 @@ function renderParticipantRows() {
           });
           if(participant.id != null && globalThis.dmpCan?.("players")!==false) nameCell.replaceChildren(playerButton);
           const badge=document.createElement('small');
-          badge.textContent=(participant.dayOf?' 当日枠':' DMP参加表明')+(participant.confirmed===true?'・参加確定':participant.confirmed===false?'・参加未確定':'・参加状態未確認');
+          if(preview&&preview.mode!=='registered')badge.className=participant.walkIn?'walk-badge walk-badge-predicted':'walk-badge';
+          badge.textContent=participant.walkIn?' 予想当日枠': globalThis.dmpCan ? ' DMP参加表明' :
+            (participant.dayOf?' 当日枠':' DMP参加表明')+(participant.confirmed===true?'・参加確定':participant.confirmed===false?'・参加未確定':'・参加状態未確認');
           nameCell.appendChild(badge);
           row.className = "event-result-player";
           if(participant.id != null && globalThis.dmpCan?.("players")!==false) row.addEventListener("click", () => openPlayerDetail(participant.id));

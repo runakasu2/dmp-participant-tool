@@ -23,6 +23,7 @@ test('authentication and authorization through the real server and isolated Post
     await pool.query("INSERT INTO players(dmp_id,handle_name) VALUES ('100','選手DBの名前')");
     await pool.query(migration);
     await pool.query(migration);
+    await pool.query(readFileSync('migrations/018_walk_in_predictions.sql','utf8'));
     assert.equal((await pool.query("SELECT handle_name FROM players WHERE dmp_id='100'")).rows[0].handle_name,'選手DBの名前');
     const initial=temporaryPassword();
     const {rows:[admin]}=await pool.query("INSERT INTO auth_accounts(dmp_id,handle_name,role,password_hash) VALUES ('100','管理者','admin',$1) RETURNING id",[await hashPassword(initial)]);

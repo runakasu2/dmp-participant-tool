@@ -7,7 +7,7 @@ const {digest, temporaryPassword, validId, validPassword, problem, hashPassword,
 const accountFields = 'id,dmp_id,handle_name,role,active,must_change,created_at,last_login_at';
 const publicFiles = new Set(['favicon.png', 'style.css', 'auth-ui.js']);
 const privateFiles = new Set([
-  'prediction-summary.js', 'checkin-ui-data.js', 'deck-select.js', 'event-reset-ui.js',
+  'prediction-summary.js', 'checkin-ui-data.js', 'walk-in-ui.js', 'deck-select.js', 'event-reset-ui.js',
   'card-art.js', 'event-cards.js', 'deck-image-ui.js', 'deck-pie.js', 'event-filters.js',
   'deck-trend-ui.js', 'deck-period-ui.js', 'best-four-ui.js', 'provisional-results-ui.js',
   'script.js', 'saved-list-pager.js', 'table-deck-drafts-ui.js', 'deck-memo-ui.js',
@@ -354,7 +354,7 @@ function installAuth(app, pool, express) {
 function visibleAuditDetails(details) {
   if (!details || typeof details!=='object') return null;
   const result={};
-  for (const key of ['id','deckId','archiveId','memoEventId','playerId']) {
+  for (const key of ['id','deckId','archiveId','memoEventId','playerId','year']) {
     if (/^\d{1,19}$/.test(String(details[key]))) result[key]=details[key];
   }
   for (const key of ['shopId','eventId','seq']) {
@@ -380,7 +380,7 @@ function mutationAudit(req,body) {
   if ((operation==='results.import' && !req.can('results',true)) ||
       (operation==='matching.load' && !req.can('matching',true))) operation = null;
   const details = {};
-  for (const key of ['id','dmpId','shopId','eventId','seq','archiveId','memoEventId','deckId','mode','action','playerId']) {
+  for (const key of ['id','dmpId','shopId','eventId','seq','year','archiveId','memoEventId','deckId','mode','action','playerId']) {
     details[key]=req.body?.[key] ?? req.params?.[key] ?? body?.[key];
   }
   return {operation,target:req.authRoute.path,details:visibleAuditDetails(details)};
